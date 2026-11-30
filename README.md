@@ -38,7 +38,12 @@ In **Settings → Data source & network**, choose the provider for this browser:
   require Chrome or an SSO browser session. As an admin, enter an NGAi PAT and select
   **Save encrypted token**. The Settings-saved token is encrypted on the server and is
   never returned to the page. `NGAI_API_TOKEN` remains available as a legacy environment
-  fallback.
+  fallback. Under **NGA authentication**, choose either the PAT or an Entra application
+  identity. The saved secret is encrypted and excluded from backups, but HTTP sends it
+  over the network without encryption; use HTTPS when accessing Settings remotely. Authentication changes
+  apply to new requests for all users and scheduled jobs; existing requests may finish
+  with their previous credentials. The PAT is retained for an explicit switch back;
+  Entra failures do not automatically fall back to the PAT.
 - **Intel SSO** drives the NGA Testlines page with Playwright. Run `npm run doctor` to
   check browser launch, then run `npm run auth` once to sign in interactively. The
   persistent `.browser-profile/` is reused for later captures.

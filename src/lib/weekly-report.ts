@@ -1,6 +1,6 @@
 import { request as undiciRequest } from "undici";
 import { config } from "./config";
-import { getNgaiApiToken } from "./ngai-token";
+import { getNgaiAuthHeaders } from "./ngai-token";
 import { bucketOf, isCountedPendingRerunAttempt } from "./normalize";
 import { resolveDispatcher } from "./proxy";
 import type { AgedHsdesIssue, HsdesIssue } from "./hsdes-sightings";
@@ -342,10 +342,7 @@ export function summarizeWeeklyReport(suites: string[], from: Date, to: Date, wi
 }
 
 export async function generateWeeklyReport(suites: string[], from: Date, to: Date, runningBkc = DEFAULT_WEEKLY_REPORT_BKC, teamPlatformCounts: TeamPlatformCount[] = DEFAULT_TEAM_PLATFORM_COUNTS, links: WeeklyReportLink[] = DEFAULT_WEEKLY_REPORT_LINKS, cpuColumns: string[] = [], cpuBreakdownTitle = DEFAULT_CPU_BREAKDOWN_TITLE, cpuBaseLabels: CpuBaseLabels = DEFAULT_CPU_BASE_LABELS, executionSummaryText = ""): Promise<WeeklyReport> {
-  const headers: Record<string, string> = { accept: "application/json" };
-  const token = await getNgaiApiToken();
-  if (token) headers["X-NGA-PAT"] = token;
-  if (config.ngaiCookie) headers.cookie = config.ngaiCookie;
+  const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
   const datasets = await Promise.all(suites.map(async (suite) => {
     const filter = suiteFilter(suite);
     const lineFilter = `TestSuite/TestSuiteName eq '${escaped(suite)}'`;

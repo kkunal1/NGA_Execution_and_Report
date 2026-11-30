@@ -1,6 +1,6 @@
 import { request as undiciRequest } from "undici";
 import { config } from "./config";
-import { getNgaiApiToken } from "./ngai-token";
+import { getNgaiAuthHeaders } from "./ngai-token";
 import { resolveDispatcher } from "./proxy";
 
 export type ExecutionTimeSummary = {
@@ -83,10 +83,7 @@ function recordsFromPayload(payload: unknown): ExecutionRecord[] {
 }
 
 export async function summarizeExecutionTime(suiteName: string): Promise<ExecutionTimeSummary[]> {
-  const headers: Record<string, string> = { accept: "application/json" };
-  const apiToken = await getNgaiApiToken();
-  if (apiToken) headers["X-NGA-PAT"] = apiToken;
-  if (config.ngaiCookie) headers.cookie = config.ngaiCookie;
+  const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
 
   const records: ExecutionRecord[] = [];
   const dispatcher = resolveDispatcher();
@@ -100,7 +97,7 @@ export async function summarizeExecutionTime(suiteName: string): Promise<Executi
     });
     const body = await response.body.text();
     if (response.statusCode === 401 || response.statusCode === 403) {
-      throw new Error("Intel NGAi rejected the request. Check the configured NGAi token or cookie.");
+      throw new Error("Intel NGAi rejected the request. Check the selected NGA authentication method and project access.");
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw new Error(`Intel NGAi execution-time request failed (${response.statusCode}).`);

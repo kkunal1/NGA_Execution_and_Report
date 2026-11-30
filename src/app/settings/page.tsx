@@ -26,6 +26,14 @@ type NgaiTokenStatus = {
   source: "settings" | "environment" | "none";
 };
 
+type NgaiAuthStatus = {
+  mode: "pat" | "entra";
+  tenantId: string;
+  clientId: string;
+  clientSecretConfigured: boolean;
+  patConfigured: boolean;
+};
+
 type GraphMailForm = {
   enabled: boolean;
   tenantId: string;
@@ -81,6 +89,14 @@ export default function SettingsPage() {
   const [ngaiTokenMessage, setNgaiTokenMessage] = useState("");
   const [ngaiTokenError, setNgaiTokenError] = useState("");
   const [ngaiTokenBusy, setNgaiTokenBusy] = useState(false);
+  const [ngaiAuthStatus, setNgaiAuthStatus] = useState<NgaiAuthStatus | null>(null);
+  const [ngaiAuthMode, setNgaiAuthMode] = useState<"pat" | "entra">("pat");
+  const [ngaiTenantId, setNgaiTenantId] = useState("");
+  const [ngaiClientId, setNgaiClientId] = useState("");
+  const [ngaiClientSecret, setNgaiClientSecret] = useState("");
+  const [ngaiAuthBusy, setNgaiAuthBusy] = useState(false);
+  const [ngaiAuthMessage, setNgaiAuthMessage] = useState("");
+  const [ngaiAuthError, setNgaiAuthError] = useState("");
   const [refreshInterval, setRefreshInterval] = useState("60");
   const [refreshIntervalByCycle, setRefreshIntervalByCycle] = useState<Record<string, string>>({});
   const [autoRefreshByCycle, setAutoRefreshByCycle] = useState<Record<string, boolean>>({});
@@ -220,6 +236,16 @@ export default function SettingsPage() {
       .catch((error: unknown) => {
         setNgaiTokenError(error instanceof Error ? error.message : "Could not load NGAi token status.");
       });
+    void fetch("/api/settings/ngai-auth", { cache: "no-store" })
+      .then(async (response) => {
+        const data = (await response.json()) as NgaiAuthStatus & { error?: string };
+        if (!response.ok) throw new Error(data.error || "Could not load NGA authentication settings.");
+        setNgaiAuthStatus(data);
+        setNgaiAuthMode(data.mode);
+        setNgaiTenantId(data.tenantId);
+        setNgaiClientId(data.clientId);
+      })
+      .catch((error: unknown) => setNgaiAuthError(error instanceof Error ? error.message : "Could not load NGA authentication settings."));
     void fetch("/api/settings/refresh", { cache: "no-store" })
       .then(async (response) => {
         const data = (await response.json()) as { intervalSeconds?: number; intervalByCycle?: Record<string, number>; autoRefreshByCycle?: Record<string, boolean>; error?: string };
@@ -341,6 +367,36 @@ export default function SettingsPage() {
       setNgaiTokenError(error instanceof Error ? error.message : "Could not remove saved NGAi token.");
     } finally {
       setNgaiTokenBusy(false);
+    }
+  };
+
+  const saveNgaiAuth = async () => {
+    setNgaiAuthError("");
+    setNgaiAuthMessage("");
+    const label = ngaiAuthMode === "entra" ? "Entra application identity" : "personal access token";
+    const insecureSecret = ngaiAuthMode === "entra" && ngaiClientSecret && window.location.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+    const warning = insecureSecret ? "\n\nWarning: HTTP sends the client secret over the network without encryption." : "";
+    if (!window.confirm(`Use ${label} for all NGA requests, including scheduled refreshes?${warning}`)) return;
+    setNgaiAuthBusy(true);
+    try {
+      const request = fetch("/api/settings/ngai-auth", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: ngaiAuthMode, ...(ngaiAuthMode === "entra" ? { tenantId: ngaiTenantId, clientId: ngaiClientId, clientSecret: ngaiClientSecret } : {}) }),
+      });
+      setNgaiClientSecret("");
+      const response = await request;
+      const data = (await response.json()) as NgaiAuthStatus & { error?: string };
+      if (!response.ok) throw new Error(data.error || "Could not save NGA authentication settings.");
+      setNgaiAuthStatus(data);
+      setNgaiAuthMode(data.mode);
+      setNgaiTenantId(data.tenantId);
+      setNgaiClientId(data.clientId);
+      setNgaiAuthMessage(`Active authentication: ${data.mode === "entra" ? "Entra application identity" : "personal access token"}.`);
+    } catch (error) {
+      setNgaiAuthError(error instanceof Error ? error.message : "Could not save NGA authentication settings.");
+    } finally {
+      setNgaiAuthBusy(false);
     }
   };
 
@@ -1068,6 +1124,38 @@ export default function SettingsPage() {
             </p>
             {!ngaiTokenStatus?.encryptionConfigured && <p className="mt-2 text-xs text-amber-700" role="alert">Encryption unavailable. Check local data directory and OS profile access.</p>}
             {ngaiTokenError && <p className="mt-2 text-xs text-red-600" role="alert">{ngaiTokenError}</p>}
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-5 lg:col-span-2">
+            <h3 className="text-sm font-semibold text-[var(--text)]">NGA authentication</h3>
+            <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">The active method applies to all users and scheduled refreshes. Switching methods does not remove the saved PAT.</p>
+            <fieldset className="mt-3 flex flex-wrap gap-3" disabled={!ngaiAuthStatus || ngaiAuthBusy}>
+              <legend className="sr-only">NGA authentication method</legend>
+              <label className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm text-[var(--text)]">
+                <input type="radio" name="ngai-auth-mode" value="pat" checked={ngaiAuthMode === "pat"} onChange={() => { setNgaiAuthMode("pat"); setNgaiClientSecret(""); setNgaiAuthMessage(""); }} className="h-4 w-4 accent-[var(--accent)]" />Personal access token
+              </label>
+              <label className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm text-[var(--text)]">
+                <input type="radio" name="ngai-auth-mode" value="entra" checked={ngaiAuthMode === "entra"} onChange={() => { setNgaiAuthMode("entra"); setNgaiAuthMessage(""); }} className="h-4 w-4 accent-[var(--accent)]" />Entra application identity
+              </label>
+            </fieldset>
+            {ngaiAuthMode === "entra" && <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              <label className="block text-xs font-semibold text-[var(--text-muted)]">Tenant ID
+                <input value={ngaiTenantId} onChange={(event) => setNgaiTenantId(event.target.value)} autoComplete="off" placeholder="Tenant GUID" className="mt-1 h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]" />
+              </label>
+              <label className="block text-xs font-semibold text-[var(--text-muted)]">Application (client) ID
+                <input value={ngaiClientId} onChange={(event) => setNgaiClientId(event.target.value)} autoComplete="off" placeholder="Application GUID" className="mt-1 h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]" />
+              </label>
+              <label className="block text-xs font-semibold text-[var(--text-muted)] lg:col-span-2">Client secret
+                <input type="password" autoComplete="new-password" spellCheck={false} value={ngaiClientSecret} onChange={(event) => setNgaiClientSecret(event.target.value)} placeholder={ngaiAuthStatus?.clientSecretConfigured ? "Leave blank to keep the saved secret" : "Enter client secret"} className="mt-1 h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]" />
+              </label>
+              <p className="text-xs leading-5 text-[var(--text-muted)] lg:col-span-2">The saved secret is encrypted and excluded from backups. HTTP connections send it over the network without encryption.</p>
+            </div>}
+            {ngaiAuthMode === "pat" && ngaiTokenStatus && !ngaiTokenStatus.tokenConfigured && <p className="mt-3 text-xs text-amber-700" role="status">No PAT is currently configured. Save a token above before relying on PAT authentication.</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => void saveNgaiAuth()} disabled={!ngaiAuthStatus || ngaiAuthBusy} className="h-9 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-text)] disabled:opacity-50">{ngaiAuthBusy ? "Applying..." : "Apply authentication"}</button>
+              <p className="text-xs text-[var(--text-muted)]" role="status" aria-live="polite">{ngaiAuthMessage || (ngaiAuthStatus ? `Active authentication: ${ngaiAuthStatus.mode === "entra" ? "Entra application identity" : "personal access token"}.` : "Checking authentication settings...")}</p>
+            </div>
+            {ngaiAuthError && <p className="mt-2 text-xs text-red-600" role="alert">{ngaiAuthError}</p>}
           </div>
 
           <div className="lg:col-span-2 border-t border-[var(--border)] pt-5">

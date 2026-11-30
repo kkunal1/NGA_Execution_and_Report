@@ -41,6 +41,41 @@ import { baseExecutionConfigName, categorizeExecutionAttempt, formatExecutionCat
 import { buildExecutionDataHtml, executionDataHtmlFilename } from "../src/lib/execution-data-export.ts";
 import { cacheSessionValue } from "../src/lib/session-cache.ts";
 
+const ngaiAuthTestDir = await mkdtemp(path.join(tmpdir(), "nga-auth-test-"));
+try {
+  execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { readFile } from "node:fs/promises";
+    import path from "node:path";
+    import { MockAgent, setGlobalDispatcher } from "undici";
+    const agent = new MockAgent();
+    agent.disableNetConnect();
+    setGlobalDispatcher(agent);
+    const tenant = "00000000-0000-0000-0000-000000000001";
+    const client = "00000000-0000-0000-0000-000000000002";
+    const tokenPath = "/" + tenant + "/oauth2/v2.0/token";
+    const identity = agent.get("https://login.microsoftonline.com");
+    identity.intercept({ path: tokenPath, method: "POST" }).reply(200, { access_token: "fake-bearer", expires_in: 3600 });
+    const auth = await import("./src/lib/ngai-token.ts");
+    assert.deepEqual(await auth.getNgaiAuthHeaders(), { "X-NGA-PAT": "fake-pat" });
+    await auth.saveNgaiAuthSettings("entra", tenant, client, "fake-secret");
+    const stored = await readFile(path.join(process.env.NGA_DATA_DIR, "ngai-auth.json"), "utf8");
+    assert.ok(!stored.includes("fake-secret"), "client secret must be encrypted");
+    const responses = await Promise.all([auth.getNgaiAuthHeaders(), auth.getNgaiAuthHeaders(), auth.getNgaiAuthHeaders()]);
+    assert.deepEqual(responses, Array(3).fill({ authorization: "Bearer fake-bearer" }), "concurrent requests share one Entra token");
+    assert.equal(agent.pendingInterceptors().length, 0);
+    await auth.saveNgaiAuthSettings("pat");
+    assert.deepEqual(await auth.getNgaiAuthHeaders(), { "X-NGA-PAT": "fake-pat" }, "switching back preserves the PAT");
+    await assert.rejects(auth.saveNgaiAuthSettings("entra", tenant, "00000000-0000-0000-0000-000000000003"), /client secret/i);
+    await auth.saveNgaiAuthSettings("entra", tenant, client);
+    identity.intercept({ path: tokenPath, method: "POST" }).reply(401, { error: "invalid_client" });
+    await assert.rejects(auth.getNgaiAuthHeaders(), /invalid_client/, "Entra failures must not fall back to PAT");
+    await agent.close();
+  `], { env: { ...process.env, NGA_DATA_DIR: ngaiAuthTestDir, NGAI_TOKEN_ENCRYPTION_KEY: "00".repeat(32), NGAI_API_TOKEN: "fake-pat", NGAI_COOKIE: "" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+} finally {
+  await rm(ngaiAuthTestDir, { recursive: true, force: true });
+}
+
 const sessionEntries = new Map([["unrelated", "keep"]]);
 const sessionStore = {
   setItem: (key, value) => sessionEntries.set(key, value),
@@ -1288,6 +1323,7 @@ const weeklyBackupBundle = { ...validBackupBundle, categories: ["weeklyReports"]
 assert.equal(validateDataBackup(weeklyBackupBundle).files.length, 4, "cycle settings and cycle-specific report history are valid Weekly Report backup files");
 assert.throws(() => validateDataBackup({ ...validBackupBundle, files: [{ path: "../admin-users.json", content: "[]" }] }), /unsupported or duplicate path|unsafe file path/);
 assert.throws(() => validateDataBackup({ ...validBackupBundle, files: [{ path: "ngai-token.json", content: "{}" }] }), /unsupported or duplicate path|unsafe file path/);
+assert.throws(() => validateDataBackup({ ...validBackupBundle, categories: ["appSettings"], files: [{ path: "ngai-auth.json", content: "{}" }] }), /unsupported or duplicate path|unsafe file path/, "Entra credentials are excluded from backups");
 assert.equal(isWorkWeekKey("2027-WW01"), true);
 assert.equal(isWorkWeekKey("2026-WW00"), false);
 assert.equal(isWorkWeekKey("../2026-WW42"), false);

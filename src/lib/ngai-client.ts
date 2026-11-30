@@ -1,6 +1,6 @@
 import { request as undiciRequest } from "undici";
 import { config } from "./config";
-import { getNgaiApiToken } from "./ngai-token";
+import { getNgaiAuthHeaders } from "./ngai-token";
 import { normalizeSuiteNames } from "./normalize";
 import { resolveDispatcher, type NetworkOverride } from "./proxy";
 
@@ -92,7 +92,7 @@ async function pageThroughOData(
     }
     if (statusCode === 401 || statusCode === 403) {
       throw new NGAiAuthError(
-        `Intel NGAi rejected the request (${statusCode}). Verify that NGAI_API_TOKEN is an active NGA PAT sent through X-NGA-PAT, or configure NGAI_COOKIE in .env.local.${bodyText ? ` Server said: ${bodyText.slice(0, 500)}` : ""}`,
+        `Intel NGAi rejected the request (${statusCode}). Check the selected NGA authentication method and project access.`,
       );
     }
     if (statusCode < 200 || statusCode >= 300) {
@@ -129,10 +129,7 @@ async function fetchNGAiSuiteSingle(suiteName: string, dispatcher: ReturnType<ty
     return url;
   };
 
-  const headers: Record<string, string> = { accept: "application/json" };
-  const apiToken = await getNgaiApiToken();
-  if (apiToken) headers["X-NGA-PAT"] = apiToken;
-  if (config.ngaiCookie) headers.cookie = config.ngaiCookie;
+  const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
 
   return pageThroughOData(buildUrl, headers, dispatcher);
 }
@@ -190,10 +187,7 @@ async function fetchAbortedTestsSingle(suiteName: string, dispatcher: ReturnType
     return url;
   };
 
-  const headers: Record<string, string> = { accept: "application/json" };
-  const apiToken = await getNgaiApiToken();
-  if (apiToken) headers["X-NGA-PAT"] = apiToken;
-  if (config.ngaiCookie) headers.cookie = config.ngaiCookie;
+  const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
 
   return pageThroughOData(buildUrl, headers, dispatcher);
 }

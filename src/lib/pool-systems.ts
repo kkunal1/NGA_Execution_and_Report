@@ -1,6 +1,6 @@
 import { request as undiciRequest } from "undici";
 import { config } from "./config";
-import { getNgaiApiToken } from "./ngai-token";
+import { getNgaiAuthHeaders } from "./ngai-token";
 import { getPoolSystemSettings } from "./pool-system-settings";
 import { getConfigCoverageSettings, type ConfigCoverageMapping } from "./config-coverage-settings";
 import { resolveDispatcher } from "./proxy";
@@ -120,10 +120,7 @@ function entityUrl(entity: string) {
 }
 
 async function getAllRecords<T>(buildUrl: (skip: number) => URL): Promise<T[]> {
-  const headers: Record<string, string> = { accept: "application/json" };
-  const apiToken = await getNgaiApiToken();
-  if (apiToken) headers["X-NGA-PAT"] = apiToken;
-  if (config.ngaiCookie) headers.cookie = config.ngaiCookie;
+  const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
 
   const pageSize = 1000;
   const records: T[] = [];
@@ -137,7 +134,7 @@ async function getAllRecords<T>(buildUrl: (skip: number) => URL): Promise<T[]> {
     });
     const body = await response.body.text();
     if (response.statusCode === 401 || response.statusCode === 403) {
-      throw new Error("Intel NGAi rejected the config coverage request. Check the configured NGAi token or cookie.");
+      throw new Error("Intel NGAi rejected the config coverage request. Check the selected NGA authentication method and project access.");
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw new Error(`Intel NGAi config coverage request failed (${response.statusCode}).`);

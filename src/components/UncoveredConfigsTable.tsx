@@ -4,6 +4,33 @@ import { useEffect, useState } from "react";
 import type { UncoveredConfig } from "@/lib/pool-systems";
 import type { ConfigCoverageMapping } from "@/lib/config-coverage-settings";
 
+function MultiSelectFilter({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (selected: string[]) => void }) {
+  const [query, setQuery] = useState("");
+  const matchingOptions = options.filter((option) => option.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <details className="relative w-full sm:w-64">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 truncate">{label}: {selected.length ? `${selected.length} selected` : "All"}</span>
+        <span aria-hidden="true">&#9662;</span>
+      </summary>
+      <div className="absolute left-0 top-full z-20 mt-1 w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg sm:w-80">
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} className="h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-2 text-sm text-[var(--text)]" />
+        <div className="mt-2 max-h-56 space-y-1 overflow-y-auto" role="group" aria-label={`${label} options`}>
+          {matchingOptions.map((option) => (
+            <label key={option} className="flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--surface-alt)]">
+              <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((value) => value !== option))} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <span className="min-w-0 break-words">{option}</span>
+            </label>
+          ))}
+          {matchingOptions.length === 0 && <p className="py-2 text-sm text-[var(--text-muted)]">No matching options.</p>}
+        </div>
+        <button type="button" onClick={() => onChange([])} disabled={selected.length === 0} className="mt-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">Clear selection</button>
+      </div>
+    </details>
+  );
+}
+
 export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedPoolNames: string[] }) {
   const [configs, setConfigs] = useState<UncoveredConfig[]>([]);
   const [mappings, setMappings] = useState<ConfigCoverageMapping[]>([]);
@@ -11,6 +38,14 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
   const [error, setError] = useState<string | null>(null);
   const [poolNames, setPoolNames] = useState<string[]>([]);
   const [unmappedPoolNames, setUnmappedPoolNames] = useState<string[]>([]);
+  const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
+  const [selectedConfigs, setSelectedConfigs] = useState<string[]>([]);
+  const poolSelectionKey = JSON.stringify(selectedPoolNames);
+
+  useEffect(() => {
+    setSelectedDomains([]);
+    setSelectedConfigs([]);
+  }, [poolSelectionKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +92,13 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
     };
   }, [selectedPoolNames]);
 
-  const totalTests = configs.reduce((total, row) => total + row.testLines, 0);
+  const domainOptions = [...new Set(configs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
+  const configOptions = configs.map((row) => row.config).sort((left, right) => left.localeCompare(right));
+  const filteredConfigs = configs.filter((row) =>
+    (selectedConfigs.length === 0 || selectedConfigs.includes(row.config)) &&
+    (selectedDomains.length === 0 || row.domains.some((domain) => selectedDomains.includes(domain.domain)))
+  );
+  const totalTests = filteredConfigs.reduce((total, row) => total + row.testLines, 0);
 
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] shadow-sm">
@@ -69,7 +110,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
           </p>
         </div>
         <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-semibold tabular-nums text-red-700">
-          {configs.length} configs
+          {selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${configs.length}` : configs.length} configs
         </span>
       </div>
 
@@ -88,6 +129,13 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
         <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">Every mapped config has a system assigned in its pool.</p>
       )}
       {configs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] px-5 py-3">
+          <MultiSelectFilter label="Domain" options={domainOptions} selected={selectedDomains} onChange={setSelectedDomains} />
+          <MultiSelectFilter label="Configuration" options={configOptions} selected={selectedConfigs} onChange={setSelectedConfigs} />
+          <span className="text-xs text-[var(--text-muted)]" role="status">Showing {filteredConfigs.length} of {configs.length} configs</span>
+        </div>
+      )}
+      {configs.length > 0 && (
         <div className="overflow-auto">
           <table className="w-full min-w-[720px] border-collapse text-left text-sm">
             <thead className="bg-[var(--surface)] text-xs uppercase tracking-wide text-[var(--text-muted)]">
@@ -99,7 +147,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
               </tr>
             </thead>
             <tbody>
-              {configs.map((row) => (
+              {filteredConfigs.map((row) => (
                 <tr key={row.config} className="border-t border-[var(--border)] hover:bg-[var(--surface)]">
                   <td className="px-5 py-2 font-medium text-[var(--text)]">{row.config}</td>
                   <td className="px-5 py-2">
@@ -118,6 +166,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                   </td>
                 </tr>
               ))}
+              {filteredConfigs.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-[var(--text-muted)]">No configurations match the selected filters.</td></tr>}
               <tr className="border-t-2 border-[var(--border)] bg-[var(--surface)] font-semibold text-[var(--text)]">
                 <td className="px-5 py-2">Total</td>
                 <td className="px-5 py-2" />

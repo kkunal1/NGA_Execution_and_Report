@@ -1138,7 +1138,7 @@ export default function SettingsPage() {
         </div>
         <div className="mt-4 space-y-3">
           {coverageMappings.map((mapping, index) => (
-            <div key={`${index}-${mapping.poolAlias}`} className="grid items-end gap-3 md:grid-cols-[minmax(11rem,0.3fr)_minmax(10rem,0.3fr)_minmax(0,1fr)_auto]">
+            <div key={index} className="grid items-end gap-3 md:grid-cols-[minmax(11rem,0.3fr)_minmax(10rem,0.3fr)_minmax(0,1fr)_auto]">
               <label className="block text-sm font-medium text-[var(--text)]" htmlFor={`coverage-pool-name-${index}`}>Pool name
                 <input id={`coverage-pool-name-${index}`} value={mapping.poolName} onChange={(event) => { setCoverageMappings((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, poolName: event.target.value } : item)); setCoverageMappingsSaved(false); }} disabled={coverageMappingsLoading || coverageMappingsBusy} maxLength={128} placeholder="pv_dmr-ap-ap1-b0" className="mt-1 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] disabled:opacity-50" />
               </label>

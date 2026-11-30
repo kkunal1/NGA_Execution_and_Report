@@ -1,37 +1,72 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FlaskConical, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Circle, CircleMinus, FlaskConical, LoaderCircle, ShieldCheck, XCircle } from "lucide-react";
 
-type TestResult = { stage?: string; status?: number; message?: string; error?: string; system?: { systemId: string | null; systemName: string | null } | null };
+type CheckState = "pending" | "checking" | "passed" | "failed" | "skipped";
+type CheckResult = { id: string; label: string; state: CheckState; message?: string; httpStatus?: number };
+const CHECKS: CheckResult[] = [
+  { id: "identity", label: "Entra application identity", state: "pending" },
+  { id: "system", label: "Systems", state: "pending" },
+  { id: "testLine", label: "Test lines", state: "pending" },
+  { id: "station", label: "Stations", state: "pending" },
+  { id: "testRun", label: "Test runs (TestRunComposite)", state: "pending" },
+];
 
 export default function NgaiIdentityTestPage() {
   const [tenantId, setTenantId] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<TestResult | null>(null);
+  const [checks, setChecks] = useState<CheckResult[]>([]);
+  const [error, setError] = useState("");
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setResult(null);
+    setError("");
+    setChecks(CHECKS.map((check) => ({ ...check })));
     if (window.location.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
       setClientSecret("");
-      setResult({ error: "Open this page using localhost on the server machine to run the test." });
+      setChecks([]);
+      setError("Open this page using localhost on the server machine to run the test.");
       return;
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/settings/ngai-identity-test", {
+      const request = fetch("/api/settings/ngai-identity-test", {
         method: "POST",
         headers: { "content-type": "application/json" },
         cache: "no-store",
         body: JSON.stringify({ tenantId, clientId, clientSecret }),
       });
-      setResult(await response.json() as TestResult);
-    } catch {
-      setResult({ error: "The test could not reach the application server." });
+      setClientSecret("");
+      const response = await request;
+      if (!response.ok) {
+        const data = await response.json() as { error?: string };
+        throw new Error(data.error || "The identity test could not be started.");
+      }
+      if (!response.body) throw new Error("The identity test did not return a response stream.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const applyEvent = (line: string) => {
+        if (!line.trim()) return;
+        const update = JSON.parse(line) as { id: string; state: CheckState; message?: string; httpStatus?: number };
+        setChecks((current) => current.map((check) => check.id === update.id ? { ...check, ...update } : check));
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        lines.forEach(applyEvent);
+        if (done) break;
+      }
+      applyEvent(buffer);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The test could not be completed. Check the connection and try again.");
     } finally {
+      setChecks((current) => current.map((check) => check.state === "checking" ? { ...check, state: "failed", message: "The check did not complete." } : check.state === "pending" ? { ...check, state: "skipped", message: "Not checked." } : check));
       setClientSecret("");
       setBusy(false);
     }
@@ -64,11 +99,22 @@ export default function NgaiIdentityTestPage() {
           <FlaskConical className="h-4 w-4" aria-hidden="true" />{busy ? "Testing..." : "Test NGA access"}
         </button>
       </form>
-      {result && <section role={result.error ? "alert" : "status"} className="mt-5 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 text-sm text-[var(--text)]">
-        <h2 className="font-semibold">{result.error ? "Test failed" : "Test successful"}</h2>
-        <p className="mt-2 break-words text-[var(--text-muted)]">{result.error ?? result.message}</p>
-        {result.status !== undefined && <p className="mt-2 text-[var(--text-muted)]">{result.stage === "identity" ? "Entra" : "NGA"} HTTP status: {result.status}</p>}
-        {result.system && <dl className="mt-4 grid gap-2 border-t border-[var(--border)] pt-3 sm:grid-cols-2"><div><dt className="text-xs text-[var(--text-muted)]">System ID</dt><dd className="mt-1 break-all">{result.system.systemId ?? "Not provided"}</dd></div><div><dt className="text-xs text-[var(--text-muted)]">System name</dt><dd className="mt-1 break-words">{result.system.systemName ?? "Not provided"}</dd></div></dl>}
+      {error && <p role="alert" className="mt-5 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {checks.length > 0 && <section aria-labelledby="identity-check-results" className="mt-5 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 text-sm text-[var(--text)]">
+        <h2 id="identity-check-results" className="font-semibold">Access checks</h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">Basic read access to the configured project; full report queries and other projects are not verified.</p>
+        <ul className="mt-4 divide-y divide-[var(--border)]" aria-live="polite">
+          {checks.map((check) => {
+            const Icon = check.state === "passed" ? CheckCircle2 : check.state === "failed" ? XCircle : check.state === "checking" ? LoaderCircle : check.state === "skipped" ? CircleMinus : Circle;
+            const tone = check.state === "passed" ? "text-green-600" : check.state === "failed" ? "text-red-600" : "text-[var(--text-muted)]";
+            const stateLabel = { pending: "Pending", checking: "Checking", passed: "Passed", failed: "Failed", skipped: "Not checked" }[check.state];
+            return <li key={check.id} className="flex items-start gap-3 py-3">
+              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${tone} ${check.state === "checking" ? "animate-spin" : ""}`} aria-hidden="true" />
+              <div className="min-w-0 flex-1"><p className="font-medium">{check.label}</p>{check.message && <p className="mt-1 break-words text-xs text-[var(--text-muted)]">{check.message}{check.httpStatus !== undefined ? ` (HTTP ${check.httpStatus})` : ""}</p>}</div>
+              <span className={`shrink-0 text-xs font-medium ${tone}`}>{stateLabel}</span>
+            </li>;
+          })}
+        </ul>
       </section>}
     </div>
   );

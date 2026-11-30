@@ -6,6 +6,7 @@ import { resolveDispatcher } from "@/lib/proxy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NGA_SCOPE = "6af0841e-c789-4b7b-a059-1cec575fbddb/.default";
@@ -38,56 +39,101 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Enter valid tenant and application IDs and a client secret." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
-  const headers = { "Cache-Control": "no-store" };
-  try {
-    const tokenBody = new URLSearchParams({ client_id: input.clientId.trim(), client_secret: input.clientSecret, scope: NGA_SCOPE, grant_type: "client_credentials" });
-    const tokenResponse = await undiciRequest(`https://login.microsoftonline.com/${input.tenantId.trim()}/oauth2/v2.0/token`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-      body: tokenBody.toString(),
-      headersTimeout: 20_000,
-      bodyTimeout: 20_000,
-    });
-    const tokenData = await tokenResponse.body.json() as { access_token?: unknown; error?: unknown };
-    if (tokenResponse.statusCode < 200 || tokenResponse.statusCode >= 300 || typeof tokenData.access_token !== "string") {
-      const errorCode = typeof tokenData.error === "string" && /^[a-z_]{1,60}$/.test(tokenData.error) ? tokenData.error : "token_request_failed";
-      return NextResponse.json({ stage: "identity", status: tokenResponse.statusCode, error: `Entra token request failed: ${errorCode}.` }, { status: 502, headers });
-    }
+  const checks = [
+    { id: "system", entity: "System", select: "SystemId,SystemName" },
+    { id: "testLine", entity: "TestLine", select: "TestLineId" },
+    { id: "station", entity: "Station", select: "StationName" },
+    { id: "testRun", entity: "TestRunComposite", select: "TestRunId" },
+  ];
+  const tenantId = input.tenantId.trim();
+  const clientId = input.clientId.trim();
+  const clientSecret = input.clientSecret;
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: { id: string; state: "checking" | "passed" | "failed" | "skipped"; message?: string; httpStatus?: number }) => {
+        if (!cancelled) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      };
+      const skipRemaining = (message: string) => checks.forEach((check) => send({ id: check.id, state: "skipped", message }));
+      try {
+        send({ id: "identity", state: "checking" });
+        let accessToken: string;
+        try {
+          const tokenBody = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, scope: NGA_SCOPE, grant_type: "client_credentials" });
+          const tokenResponse = await undiciRequest(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+            body: tokenBody.toString(),
+            headersTimeout: 20_000,
+            bodyTimeout: 20_000,
+          });
+          const tokenData = await tokenResponse.body.json() as { access_token?: unknown; error?: unknown };
+          if (tokenResponse.statusCode < 200 || tokenResponse.statusCode >= 300 || typeof tokenData.access_token !== "string") {
+            const errorCode = typeof tokenData.error === "string" && /^[a-z_]{1,60}$/.test(tokenData.error) ? tokenData.error : "token_request_failed";
+            send({ id: "identity", state: "failed", httpStatus: tokenResponse.statusCode, message: `Entra token request failed: ${errorCode}.` });
+            skipRemaining("Not checked because authentication failed.");
+            return;
+          }
+          accessToken = tokenData.access_token;
+          send({ id: "identity", state: "passed", message: "Entra access token obtained." });
+        } catch {
+          send({ id: "identity", state: "failed", message: "Could not complete the Entra token request." });
+          skipRemaining("Not checked because authentication failed.");
+          return;
+        }
 
-    const testUrl = new URL(config.ngaiApiUrl);
-    if (testUrl.protocol !== "https:" || !/\/TestRunComposite\/?$/i.test(testUrl.pathname)) {
-      return NextResponse.json({ stage: "nga", error: "The configured NGA API URL cannot be used for this test." }, { status: 400, headers });
-    }
-    testUrl.pathname = testUrl.pathname.replace(/\/TestRunComposite\/?$/i, "/System");
-    testUrl.search = "";
-    testUrl.searchParams.set("$top", "1");
-    testUrl.searchParams.set("$select", "SystemId,SystemName");
-    const response = await undiciRequest(testUrl, {
-      method: "GET",
-      headers: { authorization: `Bearer ${tokenData.access_token}`, accept: "application/json" },
-      dispatcher: resolveDispatcher(),
-      headersTimeout: 20_000,
-      bodyTimeout: 20_000,
-    });
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.body.dump();
-      return NextResponse.json({ stage: "nga", status: response.statusCode, error: "Entra token obtained, but the NGA System probe was not accepted. Confirm the scope, bearer authentication, and project Reader access with the NGA team." }, { status: 502, headers });
-    }
-    if (!String(response.headers["content-type"] ?? "").toLowerCase().includes("application/json")) {
-      await response.body.dump();
-      return NextResponse.json({ stage: "nga", status: response.statusCode, error: "NGA returned a non-JSON response. The System probe could not be verified." }, { status: 502, headers });
-    }
-    const data = await response.body.json() as { value?: unknown };
-    if (!Array.isArray(data?.value)) {
-      return NextResponse.json({ stage: "nga", status: response.statusCode, error: "NGA returned an unexpected response. The System probe could not be verified." }, { status: 502, headers });
-    }
-    const first = data.value[0] as { systemId?: unknown; systemName?: unknown } | undefined;
-    const system = first && typeof first === "object" ? {
-      systemId: typeof first.systemId === "string" ? first.systemId : null,
-      systemName: typeof first.systemName === "string" ? first.systemName : null,
-    } : null;
-    return NextResponse.json({ stage: "complete", status: response.statusCode, message: "Entra token obtained and the NGA System probe succeeded.", system }, { headers });
-  } catch {
-    return NextResponse.json({ error: "The identity or NGA request could not be completed. Check network connectivity and the server configuration." }, { status: 502, headers });
-  }
+        let baseUrl: URL;
+        try {
+          baseUrl = new URL(config.ngaiApiUrl);
+          if (baseUrl.protocol !== "https:" || !/\/TestRunComposite\/?$/i.test(baseUrl.pathname)) throw new Error("Invalid NGA URL");
+        } catch {
+          checks.forEach((check) => send({ id: check.id, state: "failed", message: "The configured NGA API URL cannot be used for this test." }));
+          return;
+        }
+
+        for (const check of checks) {
+          if (cancelled || req.signal.aborted) break;
+          send({ id: check.id, state: "checking" });
+          try {
+            const testUrl = new URL(baseUrl);
+            testUrl.pathname = testUrl.pathname.replace(/\/TestRunComposite\/?$/i, `/${check.entity}`);
+            testUrl.search = "";
+            testUrl.searchParams.set("$top", "1");
+            testUrl.searchParams.set("$select", check.select);
+            const response = await undiciRequest(testUrl, {
+              method: "GET",
+              headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+              dispatcher: resolveDispatcher(),
+              headersTimeout: 20_000,
+              bodyTimeout: 20_000,
+              signal: req.signal,
+            });
+            if (response.statusCode < 200 || response.statusCode >= 300) {
+              await response.body.dump();
+              send({ id: check.id, state: "failed", httpStatus: response.statusCode, message: "NGA rejected this read request." });
+              continue;
+            }
+            if (!String(response.headers["content-type"] ?? "").toLowerCase().includes("application/json")) {
+              await response.body.dump();
+              send({ id: check.id, state: "failed", httpStatus: response.statusCode, message: "NGA returned a non-JSON response." });
+              continue;
+            }
+            const data = await response.body.json() as { value?: unknown };
+            if (!Array.isArray(data?.value)) {
+              send({ id: check.id, state: "failed", httpStatus: response.statusCode, message: "NGA returned an unexpected response." });
+              continue;
+            }
+            send({ id: check.id, state: "passed", httpStatus: response.statusCode, message: data.value.length ? "Read access verified; one record returned." : "Read access verified; no records returned." });
+          } catch {
+            if (!cancelled && !req.signal.aborted) send({ id: check.id, state: "failed", message: "Request could not be completed. Check network connectivity." });
+          }
+        }
+      } finally {
+        if (!cancelled) controller.close();
+      }
+    },
+    cancel() { cancelled = true; },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
 }

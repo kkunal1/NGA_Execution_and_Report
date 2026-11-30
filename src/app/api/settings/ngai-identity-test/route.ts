@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NGA_SCOPE = "6af0841e-c789-4b7b-a059-1cec575fbddb/.default";
 
 export async function POST(req: Request) {
   const denied = await authorizeRequest(req, true);
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "This test is available only from a local browser on the server machine." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
-  let input: { tenantId?: unknown; clientId?: unknown; clientSecret?: unknown; scope?: unknown };
+  let input: { tenantId?: unknown; clientId?: unknown; clientSecret?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -27,14 +28,13 @@ export async function POST(req: Request) {
   }
   if (!input || typeof input.tenantId !== "string" || !GUID.test(input.tenantId.trim()) ||
       typeof input.clientId !== "string" || !GUID.test(input.clientId.trim()) ||
-      typeof input.clientSecret !== "string" || !input.clientSecret || input.clientSecret.length > 4096 ||
-      typeof input.scope !== "string" || !/^(?:api:\/\/|https:\/\/)[^\s]+\/\.default$/.test(input.scope.trim())) {
-    return NextResponse.json({ error: "Enter valid tenant and application IDs, a client secret, and the NGA application scope ending in /.default." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+      typeof input.clientSecret !== "string" || !input.clientSecret || input.clientSecret.length > 4096) {
+    return NextResponse.json({ error: "Enter valid tenant and application IDs and a client secret." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
   const headers = { "Cache-Control": "no-store" };
   try {
-    const tokenBody = new URLSearchParams({ client_id: input.clientId.trim(), client_secret: input.clientSecret, scope: input.scope.trim(), grant_type: "client_credentials" });
+    const tokenBody = new URLSearchParams({ client_id: input.clientId.trim(), client_secret: input.clientSecret, scope: NGA_SCOPE, grant_type: "client_credentials" });
     const tokenResponse = await undiciRequest(`https://login.microsoftonline.com/${input.tenantId.trim()}/oauth2/v2.0/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },

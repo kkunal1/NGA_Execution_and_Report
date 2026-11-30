@@ -9,7 +9,6 @@ export default function NgaiIdentityTestPage() {
   const [tenantId, setTenantId] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const [scope, setScope] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
 
@@ -27,7 +26,7 @@ export default function NgaiIdentityTestPage() {
         method: "POST",
         headers: { "content-type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ tenantId, clientId, clientSecret, scope }),
+        body: JSON.stringify({ tenantId, clientId, clientSecret }),
       });
       setResult(await response.json() as TestResult);
     } catch {
@@ -56,9 +55,6 @@ export default function NgaiIdentityTestPage() {
           </label>
           <label className="block text-sm font-medium text-[var(--text)]">Application (client) ID
             <input required autoComplete="off" value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="Application GUID" className="mt-1.5 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 text-sm text-[var(--text)]" />
-          </label>
-          <label className="block text-sm font-medium text-[var(--text)] sm:col-span-2">NGA application scope
-            <input required autoComplete="off" value={scope} onChange={(event) => setScope(event.target.value)} placeholder="api://NGA-application-id/.default" className="mt-1.5 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 text-sm text-[var(--text)]" />
           </label>
           <label className="block text-sm font-medium text-[var(--text)] sm:col-span-2">Client secret
             <input required type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 text-sm text-[var(--text)]" />

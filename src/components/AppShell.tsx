@@ -3,7 +3,7 @@
 import { FormEvent, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Settings as SettingsIcon, Boxes, LogOut, Clock3, Server, Timer, CalendarDays, FilePenLine, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Send } from "lucide-react";
+import { LayoutDashboard, Settings as SettingsIcon, Boxes, LogOut, Clock3, Server, Timer, CalendarDays, FilePenLine, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Send, Wrench } from "lucide-react";
 import { THEME_KEY, isThemeId } from "@/lib/theme";
 import type { AppRole } from "@/lib/auth";
 import type { CustomExecutionTab } from "@/lib/execution-tabs";
@@ -16,7 +16,6 @@ const NAV = [
   { href: "/weekly-report", label: "Weekly Report", icon: CalendarDays, visibilityKey: "weeklyReport" as const },
   { href: "/execution-time", label: "Check Execution Time", icon: Timer, visibilityKey: "executionTime" as const },
   { href: "/execution-data", label: "Check Execution Data", icon: Boxes, visibilityKey: "executionTime" as const },
-  { href: "/settings/ngai-identity-test", label: "NGA Identity Test", icon: Server, adminOnly: true },
   { href: "/settings", label: "Settings", icon: SettingsIcon, adminOnly: true },
 ];
 
@@ -77,6 +76,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [menuVisibilityReady, setMenuVisibilityReady] = useState(false);
   const [executionReportExpanded, setExecutionReportExpanded] = useState(false);
   const [weeklyReportExpanded, setWeeklyReportExpanded] = useState(false);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   const [customExecutionTabs, setCustomExecutionTabs] = useState<CustomExecutionTab[]>([]);
   const [executionMenuOrder, setExecutionMenuOrder] = useState<string[]>(["b0", "b2"]);
   const [now, setNow] = useState<Date | null>(null);
@@ -224,6 +224,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname === "/weekly-report" || pathname.startsWith("/weekly-report/") || pathname === "/update-weekly-report") {
       setWeeklyReportExpanded(true);
     }
+    if (pathname === "/settings/ngai-identity-test") setToolsExpanded(true);
   }, [pathname]);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
@@ -460,6 +461,45 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </Link>}
                     </div>
                   )}
+                </div>
+              );
+            }
+            if (href === "/settings") {
+              const toolsActive = pathname === "/settings/ngai-identity-test";
+              return (
+                <div key={href}>
+                  <div aria-hidden="true" className="my-3 border-t border-white/15" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sidebarCollapsed) {
+                        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "0");
+                        setSidebarCollapsed(false);
+                        setToolsExpanded(true);
+                        return;
+                      }
+                      setToolsExpanded((expanded) => !expanded);
+                    }}
+                    title={sidebarCollapsed ? "Tool" : undefined}
+                    aria-label="Tool"
+                    aria-expanded={toolsExpanded && !sidebarCollapsed}
+                    aria-controls="tool-submenu"
+                    className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${toolsActive ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}
+                  >
+                    <Wrench className="h-4 w-4 shrink-0" />
+                    {!sidebarCollapsed && <><span className="min-w-0 flex-1 truncate">Tool</span>{toolsExpanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}</>}
+                  </button>
+                  {toolsExpanded && !sidebarCollapsed && (
+                    <div id="tool-submenu" className="ml-4 mt-1 space-y-1 border-l border-white/15 pl-2">
+                      <Link href="/settings/ngai-identity-test" className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs transition ${toolsActive ? "bg-white/10 text-white" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+                        <Server className="h-3.5 w-3.5 shrink-0" /><span>NGA Identity Test</span>
+                      </Link>
+                    </div>
+                  )}
+                  <Link href={href} title={sidebarCollapsed ? label : undefined} aria-label={label} className={`flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${pathname === href ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
+                  </Link>
                 </div>
               );
             }

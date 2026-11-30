@@ -16,6 +16,7 @@ const NAV = [
   { href: "/weekly-report", label: "Weekly Report", icon: CalendarDays, visibilityKey: "weeklyReport" as const },
   { href: "/execution-time", label: "Check Execution Time", icon: Timer, visibilityKey: "executionTime" as const },
   { href: "/execution-data", label: "Check Execution Data", icon: Boxes, visibilityKey: "executionTime" as const },
+  { href: "/settings/ngai-identity-test", label: "NGA Identity Test", icon: Server, adminOnly: true },
   { href: "/settings", label: "Settings", icon: SettingsIcon, adminOnly: true },
 ];
 

@@ -14,9 +14,15 @@ export async function POST(req: Request) {
   const denied = await authorizeRequest(req, true);
   if (denied) return denied;
 
-  const url = new URL(req.url);
   const origin = req.headers.get("origin");
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || origin !== url.origin) {
+  const host = req.headers.get("host");
+  let hostUrl: URL | null = null;
+  try {
+    if (host) hostUrl = new URL(`http://${host}`);
+  } catch {
+    hostUrl = null;
+  }
+  if (!hostUrl || hostUrl.host !== host || !["localhost", "127.0.0.1", "[::1]"].includes(hostUrl.hostname) || origin !== hostUrl.origin) {
     return NextResponse.json({ error: "This test is available only from a local browser on the server machine." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 

@@ -16,6 +16,8 @@ export type DashboardSettings = {
   dailyReportSkippedThroughByCycle: Record<string, string>;
   weeklyReportMode: "dateRange" | "workWeek";
   executionTime: boolean;
+  executionData: boolean;
+  ngaiIdentityTest: boolean;
   ngaiTestRunData: boolean;
 };
 
@@ -30,6 +32,8 @@ export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = {
   dailyReportSkippedThroughByCycle: {},
   weeklyReportMode: "dateRange",
   executionTime: false,
+  executionData: false,
+  ngaiIdentityTest: true,
   ngaiTestRunData: false,
 };
 
@@ -87,6 +91,8 @@ export async function getDashboardSettings(): Promise<DashboardSettings> {
       dailyReportSkippedThroughByCycle: normalizeDailyReportSkippedThrough(saved.dailyReportSkippedThroughByCycle),
       weeklyReportMode: saved.weeklyReportMode === "workWeek" ? "workWeek" : "dateRange",
       executionTime: saved.executionTime ?? DEFAULT_DASHBOARD_SETTINGS.executionTime,
+      executionData: saved.executionData ?? saved.executionTime ?? DEFAULT_DASHBOARD_SETTINGS.executionData,
+      ngaiIdentityTest: saved.ngaiIdentityTest ?? DEFAULT_DASHBOARD_SETTINGS.ngaiIdentityTest,
       ngaiTestRunData: saved.ngaiTestRunData ?? DEFAULT_DASHBOARD_SETTINGS.ngaiTestRunData,
     };
   } catch (error) {

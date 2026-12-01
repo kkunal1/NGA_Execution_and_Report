@@ -54,9 +54,10 @@ from that browser. Corporate TLS setup is described under [Network and TLS](#net
 
 ## Workspace Guide
 
-Admins always have access to all tools. Viewer access can be changed in **Settings →
-Navigation Visibility**. The **Check Execution Time** visibility setting controls both
-Check Execution Time and Check Execution Data.
+Admins can access all tools. In **Settings → Navigation Visibility**, Check Execution
+Time and Check Execution Data have separate viewer-menu switches. NGA Identity Test is
+admin-only; its switch controls whether it appears in the admin Tools menu. These
+switches control navigation visibility, not access to underlying APIs.
 
 ### Execution Report
 

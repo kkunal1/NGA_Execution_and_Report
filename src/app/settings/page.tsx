@@ -58,6 +58,8 @@ type DashboardSettings = {
   dailyReportSkippedThroughByCycle: Record<string, string>;
   weeklyReportMode: "dateRange" | "workWeek";
   executionTime: boolean;
+  executionData: boolean;
+  ngaiIdentityTest: boolean;
   ngaiTestRunData: boolean;
 };
 
@@ -123,6 +125,8 @@ export default function SettingsPage() {
     dailyReportSkippedThroughByCycle: {},
     weeklyReportMode: "dateRange",
     executionTime: false,
+    executionData: false,
+    ngaiIdentityTest: true,
     ngaiTestRunData: false,
   });
   const [dashboardSettingsSaved, setDashboardSettingsSaved] = useState(false);
@@ -286,6 +290,8 @@ export default function SettingsPage() {
           dailyReportSkippedThroughByCycle: data.dailyReportSkippedThroughByCycle ?? {},
           weeklyReportMode: data.weeklyReportMode === "workWeek" ? "workWeek" : "dateRange",
           executionTime: data.executionTime,
+          executionData: data.executionData ?? data.executionTime,
+          ngaiIdentityTest: data.ngaiIdentityTest !== false,
           ngaiTestRunData: data.ngaiTestRunData,
         });
       })
@@ -907,7 +913,7 @@ export default function SettingsPage() {
       <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-2" aria-labelledby="navigation-visibility-heading">
         <div className="mb-3">
           <h2 id="navigation-visibility-heading" className="text-base font-semibold text-[var(--text)]">Navigation Visibility</h2>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">Choose which workspace tools appear for viewers. Administrators retain access to all tools.</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">Choose which workspace tools appear for viewers. NGA Identity Test is admin-only; its switch controls the admin menu.</p>
         </div>
         <div className="overflow-x-auto rounded-md border border-[var(--border)]">
           <table className="w-full min-w-[560px] border-collapse text-left text-sm">
@@ -922,6 +928,8 @@ export default function SettingsPage() {
                 ["weeklyReportUpdate", "Update Weekly Report", "Viewer access"],
                 ["weeklyReportEmail", "Send Report Over Email", "Viewer access"],
                 ["executionTime", "Check Execution Time", "Read only"],
+                ["executionData", "Check Execution Data", "Read only"],
+                ["ngaiIdentityTest", "NGA Identity Test", "Admin menu only"],
                 ["ngaiTestRunData", "NGA Test Run Data", "Admin only"],
               ] as const).map(([key, label, access]) => (
                 <tr key={key}>

@@ -76,6 +76,30 @@ try {
   await rm(ngaiAuthTestDir, { recursive: true, force: true });
 }
 
+const visibilityTestDir = await mkdtemp(path.join(tmpdir(), "nga-tool-visibility-"));
+try {
+  execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { writeFile } from "node:fs/promises";
+    import path from "node:path";
+    const file = path.join(process.env.NGA_DATA_DIR, "dashboard-settings.json");
+    await writeFile(file, JSON.stringify({ executionTime: true }));
+    const { getDashboardSettings, saveDashboardSettings } = await import("./src/lib/dashboard-settings.ts");
+    let settings = await getDashboardSettings();
+    assert.equal(settings.executionData, true, "legacy execution-time visibility also applies to execution data");
+    assert.equal(settings.ngaiIdentityTest, true, "identity test remains visible to admins by default");
+    await saveDashboardSettings({ ...settings, executionData: false, ngaiIdentityTest: false });
+    settings = await getDashboardSettings();
+    assert.equal(settings.executionTime, true);
+    assert.equal(settings.executionData, false, "execution-data visibility saves independently");
+    assert.equal(settings.ngaiIdentityTest, false, "admin identity-test menu visibility is persisted");
+    await writeFile(file, JSON.stringify({ executionTime: false }));
+    assert.equal((await getDashboardSettings()).executionData, false, "disabled legacy visibility stays disabled");
+  `], { env: { ...process.env, NGA_DATA_DIR: visibilityTestDir }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+} finally {
+  await rm(visibilityTestDir, { recursive: true, force: true });
+}
+
 const sessionEntries = new Map([["unrelated", "keep"]]);
 const sessionStore = {
   setItem: (key, value) => sessionEntries.set(key, value),

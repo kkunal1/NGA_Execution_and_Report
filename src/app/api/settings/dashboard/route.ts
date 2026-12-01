@@ -28,6 +28,8 @@ export async function PUT(req: Request) {
     if (typeof body.showManualAborts !== "boolean" || typeof body.poolSystems !== "boolean" || typeof body.weeklyReport !== "boolean" || typeof body.executionTime !== "boolean" ||
       (body.weeklyReportUpdate !== undefined && typeof body.weeklyReportUpdate !== "boolean") ||
       (body.weeklyReportEmail !== undefined && typeof body.weeklyReportEmail !== "boolean") ||
+      (body.executionData !== undefined && typeof body.executionData !== "boolean") ||
+      (body.ngaiIdentityTest !== undefined && typeof body.ngaiIdentityTest !== "boolean") ||
       (body.autoDailyReportByCycle !== undefined && (!body.autoDailyReportByCycle || typeof body.autoDailyReportByCycle !== "object" || Array.isArray(body.autoDailyReportByCycle))) ||
       !validWeeklyReportSections || typeof body.ngaiTestRunData !== "boolean" ||
       (body.weeklyReportMode !== "dateRange" && body.weeklyReportMode !== "workWeek")) {
@@ -44,6 +46,8 @@ export async function PUT(req: Request) {
       dailyReportSkippedThroughByCycle: currentSettings.dailyReportSkippedThroughByCycle,
       weeklyReportMode: body.weeklyReportMode,
       executionTime: body.executionTime,
+      executionData: typeof body.executionData === "boolean" ? body.executionData : currentSettings.executionData,
+      ngaiIdentityTest: typeof body.ngaiIdentityTest === "boolean" ? body.ngaiIdentityTest : currentSettings.ngaiIdentityTest,
       ngaiTestRunData: body.ngaiTestRunData,
     };
     await saveDashboardSettings(settings);

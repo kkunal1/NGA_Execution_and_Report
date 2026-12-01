@@ -14,9 +14,6 @@ const NAV = [
   { href: "/", label: "Execution Report", icon: LayoutDashboard },
   { href: "/pool-systems", label: "All Execution Systems", icon: Server, visibilityKey: "poolSystems" as const },
   { href: "/weekly-report", label: "Weekly Report", icon: CalendarDays, visibilityKey: "weeklyReport" as const },
-  { href: "/execution-time", label: "Check Execution Time", icon: Timer, visibilityKey: "executionTime" as const },
-  { href: "/execution-data", label: "Check Execution Data", icon: Boxes, visibilityKey: "executionTime" as const },
-  { href: "/settings", label: "Settings", icon: SettingsIcon, adminOnly: true },
 ];
 
 const SIDEBAR_COLLAPSED_KEY = "nga-sidebar-collapsed";
@@ -27,6 +24,8 @@ type MenuVisibility = {
   weeklyReportUpdate: boolean;
   weeklyReportEmail: boolean;
   executionTime: boolean;
+  executionData: boolean;
+  ngaiIdentityTest: boolean;
   ngaiTestRunData: boolean;
 };
 
@@ -72,7 +71,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
-  const [menuVisibility, setMenuVisibility] = useState<MenuVisibility>({ poolSystems: false, weeklyReport: false, weeklyReportUpdate: false, weeklyReportEmail: false, executionTime: false, ngaiTestRunData: false });
+  const [menuVisibility, setMenuVisibility] = useState<MenuVisibility>({ poolSystems: false, weeklyReport: false, weeklyReportUpdate: false, weeklyReportEmail: false, executionTime: false, executionData: false, ngaiIdentityTest: true, ngaiTestRunData: false });
   const [menuVisibilityReady, setMenuVisibilityReady] = useState(false);
   const [executionReportExpanded, setExecutionReportExpanded] = useState(false);
   const [weeklyReportExpanded, setWeeklyReportExpanded] = useState(false);
@@ -162,6 +161,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             weeklyReportUpdate: data.weeklyReportUpdate === true,
             weeklyReportEmail: data.weeklyReportEmail === true,
             executionTime: data.executionTime,
+            executionData: data.executionData ?? data.executionTime,
+            ngaiIdentityTest: data.ngaiIdentityTest !== false,
             ngaiTestRunData: data.ngaiTestRunData,
           });
           setMenuVisibilityReady(true);
@@ -224,7 +225,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname === "/weekly-report" || pathname.startsWith("/weekly-report/") || pathname === "/update-weekly-report") {
       setWeeklyReportExpanded(true);
     }
-    if (pathname === "/settings/ngai-identity-test") setToolsExpanded(true);
+    if (pathname === "/settings/ngai-identity-test" || pathname === "/execution-time" || pathname === "/execution-data") setToolsExpanded(true);
   }, [pathname]);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
@@ -377,7 +378,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <nav className={`mt-2 flex-1 space-y-1 ${sidebarCollapsed ? "px-2" : "px-3"}`}>
           {NAV.filter((item) => {
             if (role === "admin") return true;
-            if (item.adminOnly) return false;
             if (item.visibilityKey === "weeklyReport") {
               return menuVisibility.weeklyReport || menuVisibility.weeklyReportUpdate || menuVisibility.weeklyReportEmail;
             }
@@ -464,45 +464,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </div>
               );
             }
-            if (href === "/settings") {
-              const toolsActive = pathname === "/settings/ngai-identity-test";
-              return (
-                <div key={href}>
-                  <div aria-hidden="true" className="my-3 border-t border-white/15" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (sidebarCollapsed) {
-                        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "0");
-                        setSidebarCollapsed(false);
-                        setToolsExpanded(true);
-                        return;
-                      }
-                      setToolsExpanded((expanded) => !expanded);
-                    }}
-                    title={sidebarCollapsed ? "Tool" : undefined}
-                    aria-label="Tool"
-                    aria-expanded={toolsExpanded && !sidebarCollapsed}
-                    aria-controls="tool-submenu"
-                    className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${toolsActive ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}
-                  >
-                    <Wrench className="h-4 w-4 shrink-0" />
-                    {!sidebarCollapsed && <><span className="min-w-0 flex-1 truncate">Tool</span>{toolsExpanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}</>}
-                  </button>
-                  {toolsExpanded && !sidebarCollapsed && (
-                    <div id="tool-submenu" className="ml-4 mt-1 space-y-1 border-l border-white/15 pl-2">
-                      <Link href="/settings/ngai-identity-test" className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs transition ${toolsActive ? "bg-white/10 text-white" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
-                        <Server className="h-3.5 w-3.5 shrink-0" /><span>NGA Identity Test</span>
-                      </Link>
-                    </div>
-                  )}
-                  <Link href={href} title={sidebarCollapsed ? label : undefined} aria-label={label} className={`flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${pathname === href ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
-                  </Link>
-                </div>
-              );
-            }
             const active = pathname === href;
             return (
               <Link
@@ -521,6 +482,44 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          {(role === "admin" || menuVisibility.executionTime || menuVisibility.executionData) && <div>
+            <div aria-hidden="true" className="my-3 border-t border-white/15" />
+            <button
+              type="button"
+              onClick={() => {
+                if (sidebarCollapsed) {
+                  window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "0");
+                  setSidebarCollapsed(false);
+                  setToolsExpanded(true);
+                  return;
+                }
+                setToolsExpanded((expanded) => !expanded);
+              }}
+              title={sidebarCollapsed ? "Tools" : undefined}
+              aria-label="Tools"
+              aria-expanded={toolsExpanded && !sidebarCollapsed}
+              aria-controls="tools-submenu"
+              className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${["/execution-time", "/execution-data", "/settings/ngai-identity-test"].includes(pathname) ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}
+            >
+              <Wrench className="h-4 w-4 shrink-0" />
+              {!sidebarCollapsed && <><span className="min-w-0 flex-1 truncate">Tools</span>{toolsExpanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}</>}
+            </button>
+            {toolsExpanded && !sidebarCollapsed && <div id="tools-submenu" className="ml-4 mt-1 space-y-1 border-l border-white/15 pl-2">
+              {(role === "admin" || menuVisibility.executionTime) && <Link href="/execution-time" className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs transition ${pathname === "/execution-time" ? "bg-white/10 text-white" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+                <Timer className="h-3.5 w-3.5 shrink-0" /><span>Check Execution Time</span>
+              </Link>}
+              {(role === "admin" || menuVisibility.executionData) && <Link href="/execution-data" className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs transition ${pathname === "/execution-data" ? "bg-white/10 text-white" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+                <Boxes className="h-3.5 w-3.5 shrink-0" /><span>Check Execution Data</span>
+              </Link>}
+              {role === "admin" && menuVisibility.ngaiIdentityTest && <Link href="/settings/ngai-identity-test" className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs transition ${pathname === "/settings/ngai-identity-test" ? "bg-white/10 text-white" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+                <Server className="h-3.5 w-3.5 shrink-0" /><span>NGA Identity Test</span>
+              </Link>}
+            </div>}
+          </div>}
+          {role === "admin" && <Link href="/settings" title={sidebarCollapsed ? "Settings" : undefined} aria-label="Settings" className={`flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${pathname === "/settings" ? "bg-[var(--accent)] text-[var(--accent-text)] shadow-sm" : "text-[var(--sidebar-text)] hover:bg-white/10 hover:text-white"}`}>
+            <SettingsIcon className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span className="truncate">Settings</span>}
+          </Link>}
         </nav>
         {!sidebarCollapsed && (
           <div className="border-t border-white/10 px-5 py-4 text-xs opacity-70">

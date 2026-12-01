@@ -557,7 +557,7 @@ export default function WeeklyReportBuilder() {
     return summary.domains.map(({ domain }) => ({
       id: summary.hsdId,
       domain,
-      reportType: normalizeHsdesReportType(report?.hsdFailureReportTypes?.[summary.hsdId], issue?.reportType),
+      reportType: normalizeHsdesReportType(report?.hsdFailureReportTypes?.[summary.hsdId], issue?.reportType, "sighting"),
       title: report?.hsdFailureTitles?.[summary.hsdId] || issue?.title || (hsdesDetailsLoading ? "Loading…" : "Not found"),
       status: report?.hsdFailureStatuses?.[summary.hsdId] || issue?.status || (hsdesDetailsLoading ? "Loading…" : "Not found"),
       daysOpen: report?.hsdFailureDaysOpen?.[summary.hsdId] ?? issue?.daysOpen ?? null,

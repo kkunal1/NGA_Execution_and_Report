@@ -134,7 +134,7 @@ function bucketizedHsdRows(report: WeeklyReport): (string | number)[][] {
         rawDomain: domain,
         domain: formatValidationGroupName(domain),
         id: summary.hsdId,
-        reportType: normalizeHsdesReportType(report.hsdFailureReportTypes?.[summary.hsdId], issue?.reportType),
+        reportType: normalizeHsdesReportType(report.hsdFailureReportTypes?.[summary.hsdId], issue?.reportType, "sighting"),
         title: report.hsdFailureTitles?.[summary.hsdId] ?? issue?.title ?? "Not found",
         status: report.hsdFailureStatuses?.[summary.hsdId] ?? issue?.status ?? "Not found",
         daysOpen: report.hsdFailureDaysOpen?.[summary.hsdId] ?? issue?.daysOpen ?? "—",

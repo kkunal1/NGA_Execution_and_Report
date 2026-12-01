@@ -813,10 +813,24 @@ assert.ok(bucketizedHsdTableHtml.includes("Bucketized Security title") && bucket
 assert.ok(bucketizedHsdTableHtml.includes("Days open") && bucketizedHsdTableHtml.includes("15020010517") && bucketizedHsdTableHtml.includes("12"));
 const reportTypeFallbackHtml = renderWeeklyReportEmailHtml({
   ...weeklyReport,
+  hsdFailureSummaries: hsdSummary.hsdFailureSummaries,
   hsdFailureReportTypes: { ...weeklyReport.hsdFailureReportTypes, "15020010517": "Unknown" },
   hsdesIssues: [...weeklyReport.hsdesIssues, { id: "15020010517", title: "Issue query title", reportType: "presighting", teamFound: "security_subsystem_validation", domain: "pv_security", status: "Open", daysOpen: 12 }],
 });
 assert.match(reportTypeFallbackHtml, /15020010517[\s\S]*?<\/td><td[^>]*>presighting<\/td>/, "a known issue-query report type wins over an Unknown article-detail fallback");
+const missingReportTypeHtml = renderWeeklyReportEmailHtml({
+  ...weeklyReport,
+  hsdFailureSummaries: hsdSummary.hsdFailureSummaries,
+  hsdFailureReportTypes: { ...weeklyReport.hsdFailureReportTypes, "15020010517": "Unknown" },
+  hsdesIssues: weeklyReport.hsdesIssues.filter((issue) => issue.id !== "15020010517"),
+});
+assert.match(missingReportTypeHtml, /15020010517[\s\S]*?<\/td><td[^>]*>sighting<\/td>/, "linked failed-test HSDs default to sighting when report type is unavailable");
+const explicitReportTypeHtml = renderWeeklyReportEmailHtml({
+  ...weeklyReport,
+  hsdFailureSummaries: hsdSummary.hsdFailureSummaries,
+  hsdFailureReportTypes: { "15020010517": "test_request" },
+});
+assert.match(explicitReportTypeHtml, /15020010517[\s\S]*?<\/td><td[^>]*>test_request<\/td>/, "linked failed-test HSDs preserve a known report type");
 assert.ok(weeklyEmailHtml.includes("16000000001") && weeklyEmailHtml.includes("Open issue title"), "email and attachment include open HSDES issues");
 assert.ok(!renderWeeklyReportEmailHtml({ ...weeklyReport, sectionVisibility: { ...DEFAULT_DASHBOARD_SETTINGS.weeklyReportSections, openHsdesIssues: false }, hsdesIssues: [{ id: "16000000001", title: "Open issue title", reportType: "presighting", teamFound: "memory_subsystem_validation", domain: "pv_memory", status: "Open", daysOpen: 4 }] }).includes("Open HSDES Issues by Domain"), "the open HSDES issue setting hides the section from email and attachment output");
 assert.match(weeklyEmailHtml, />HSDES ID<\/th><th[^>]*>Report Type<\/th><th[^>]*>Title<\/th>/, "open HSDES issues retain Report Type immediately after HSDES ID");

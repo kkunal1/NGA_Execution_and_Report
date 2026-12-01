@@ -1,7 +1,7 @@
 import type { FailureRow, Stage, WeeklyReport, WeeklyReportDomainSummary } from "./weekly-report";
 import { buildFailureProgress, weeklyReportYetToAttemptCount } from "./weekly-report-metrics";
 import { formatValidationGroupName } from "./normalize";
-import { displayCpuAllocationTitle } from "./weekly-report-display";
+import { displayCpuAllocationTitle, isCustomTableTotalColumn, isCustomTableTotalRow } from "./weekly-report-display";
 import { getDailyReportLabel, getISTDateKey } from "./work-weeks";
 import { executionSummaryValues, renderExecutionSummaryHtml } from "./execution-summary-format";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT } from "./weekly-report-defaults";
@@ -44,18 +44,18 @@ function table(headers: string[], rows: (string | number)[][], darkHeader = true
 }
 
 function customTable(headers: string[], rows: (string | number)[][]) {
-  const isTotal = (value: string | number) => String(value).trim().toLowerCase() === "total";
   const headerCells = headers.map((header) => {
-    const total = isTotal(header);
-    return `<th style="border:1px solid #cbd7e2;padding:7px 9px;text-align:left;vertical-align:top;background:${total ? "#dce8f4" : "#204e76"};color:${total ? "#173f60" : "#fff"};font-weight:700">${escapeHtml(header)}</th>`;
+    const total = isCustomTableTotalColumn(header);
+    return `<th style="border:1px solid #cbd7e2;padding:7px 9px;text-align:left;vertical-align:top;background:${total ? "#173f60" : "#204e76"};color:#fff;font-weight:700">${escapeHtml(header)}</th>`;
   }).join("");
   const bodyRows = rows.map((row, rowIndex) => {
-    const totalRow = row.some(isTotal);
+    const totalRow = isCustomTableTotalRow(row);
     const cells = headers.map((_, columnIndex) => {
       const value = row[columnIndex] ?? "";
-      const total = totalRow || isTotal(headers[columnIndex]);
-      const background = total ? "#dce8f4" : rowIndex % 2 ? "#edf3f9" : "#fff";
-      return `<td style="border:1px solid #cbd7e2;padding:7px 9px;text-align:left;vertical-align:top;background:${background};${total ? "color:#173f60;font-weight:700;" : ""}">${escapeHtml(String(value))}</td>`;
+      const totalColumn = isCustomTableTotalColumn(headers[columnIndex]);
+      const background = totalRow ? "#fff1cf" : totalColumn ? "#dce8f4" : rowIndex % 2 ? "#edf3f9" : "#fff";
+      const emphasis = totalRow ? "color:#654712;font-weight:700;border-top:2px solid #d5ab59;" : totalColumn ? "color:#173f60;font-weight:700;" : "";
+      return `<td style="border:1px solid #cbd7e2;padding:7px 9px;text-align:left;vertical-align:top;background:${background};${emphasis}">${escapeHtml(String(value))}</td>`;
     }).join("");
     return `<tr>${cells}</tr>`;
   }).join("");

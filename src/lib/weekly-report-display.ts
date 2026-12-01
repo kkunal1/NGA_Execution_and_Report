@@ -10,3 +10,11 @@ export function displayCpuAllocationTitle(value: string | null | undefined) {
   if (!title || LEGACY_CPU_ALLOCATION_TITLES.has(title)) return DEFAULT_CPU_ALLOCATION_TITLE;
   return title;
 }
+
+export function isCustomTableTotalColumn(value: string | number) {
+  return String(value).trim().toLowerCase() === "total";
+}
+
+export function isCustomTableTotalRow(row: readonly (string | number)[]) {
+  return String(row[0] ?? "").trim().toLowerCase() === "all teams" || row.some(isCustomTableTotalColumn);
+}

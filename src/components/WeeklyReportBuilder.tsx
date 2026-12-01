@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, Copy, Download, FileText, FolderOpen, Info, Trash2 } from "lucide-react";
 import type { FailureRow, Stage, WeeklyReport } from "@/lib/weekly-report";
 import { buildFailureProgress, weeklyReportYetToAttemptCount } from "@/lib/weekly-report-metrics";
-import { displayCpuAllocationTitle } from "@/lib/weekly-report-display";
+import { displayCpuAllocationTitle, isCustomTableTotalColumn, isCustomTableTotalRow } from "@/lib/weekly-report-display";
 import { getDailyReportLabel, getISTDateKey } from "@/lib/work-weeks";
 import { normalizeHsdesReportType } from "@/lib/hsdes-report-type";
 import { mergeWeeklyReportHsdDetails, missingWeeklyReportHsdIds, type WeeklyReportHsdDetails } from "@/lib/weekly-report-hsd-details";
@@ -817,18 +817,18 @@ export default function WeeklyReportBuilder() {
                 <table className="w-full min-w-[520px] border-collapse text-left text-sm">
                   <thead className="bg-[#204e76] text-xs font-semibold text-white">
                     <tr>{customTable.columns.map((column, index) => {
-                      const isTotalColumn = column.trim().toLowerCase() === "total";
-                      return <th key={`${customTable.id}-header-${index}`} className={`px-3 py-2.5 ${isTotalColumn ? "bg-[#dce8f4] font-bold text-[#173f60]" : ""}`}>{column}</th>;
+                      const isTotalColumn = isCustomTableTotalColumn(column);
+                      return <th key={`${customTable.id}-header-${index}`} className={`px-3 py-2.5 ${isTotalColumn ? "border-l border-[#7291ac] bg-[#173f60] font-bold text-white" : ""}`}>{column}</th>;
                     })}</tr>
                   </thead>
                   <tbody className="divide-y divide-[#cfdae5]">
                     {customTable.rows.map((row, rowIndex) => {
-                      const isTotalRow = row.some((value) => value.trim().toLowerCase() === "total");
+                      const isTotalRow = isCustomTableTotalRow(row);
                       return (
-                        <tr key={`${customTable.id}-row-${rowIndex}`} className="even:bg-[#edf3f9]">
+                        <tr key={`${customTable.id}-row-${rowIndex}`} className={isTotalRow ? "border-t-2 border-[#d5ab59]" : "even:bg-[#edf3f9]"}>
                           {customTable.columns.map((column, columnIndex) => {
-                            const isTotal = isTotalRow || column.trim().toLowerCase() === "total";
-                            return <td key={`${customTable.id}-cell-${rowIndex}-${columnIndex}`} className={`px-3 py-2 ${isTotal ? "bg-[#dce8f4] font-bold text-[#173f60]" : ""}`}>{row[columnIndex] ?? ""}</td>;
+                            const totalStyle = isTotalRow ? "bg-[#fff1cf] font-bold text-[#654712]" : isCustomTableTotalColumn(column) ? "border-l border-[#b8cadb] bg-[#dce8f4] font-bold text-[#173f60]" : "";
+                            return <td key={`${customTable.id}-cell-${rowIndex}-${columnIndex}`} className={`px-3 py-2 ${totalStyle}`}>{row[columnIndex] ?? ""}</td>;
                           })}
                         </tr>
                       );

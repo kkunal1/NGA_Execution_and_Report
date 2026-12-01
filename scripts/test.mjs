@@ -1483,6 +1483,14 @@ try {
     assert.ok(maximumActive <= 25, "lookups remain bounded for reports with more than 25 HSDs");
     assert.equal(complete.hsdFailureDaysOpen[ids[0]], 0, "zero days open is preserved");
     assert.deepEqual(missingWeeklyReportHsdIds(complete), []);
+    const withoutReportTypes = { ...complete, hsdFailureReportTypes: {} };
+    assert.deepEqual(missingWeeklyReportHsdIds(withoutReportTypes), [], "a missing report type uses the display default and does not trigger a retry");
+    assert.deepEqual(missingWeeklyReportHsdIds({ ...complete, hsdFailureReportTypes: Object.fromEntries(ids.map((id) => [id, "Unknown"])) }), [], "saved Unknown report types do not trigger a retry");
+    await completeWeeklyReportHsdDetails(withoutReportTypes, async () => { throw new Error("a missing report type alone must not trigger a lookup"); });
+    const missingStatus = { ...withoutReportTypes, hsdFailureStatuses: { ...withoutReportTypes.hsdFailureStatuses, [ids[0]]: "Unknown" } };
+    assert.deepEqual(missingWeeklyReportHsdIds(missingStatus), [ids[0]], "a genuinely missing status still triggers a retry");
+    const missingDays = { ...withoutReportTypes, hsdFailureDaysOpen: { ...withoutReportTypes.hsdFailureDaysOpen, [ids[1]]: null } };
+    assert.deepEqual(missingWeeklyReportHsdIds(missingDays), [ids[1]], "missing days open still triggers a retry");
     const key = "2026-11-16--b2";
     await saveDailyReport(key, complete);
     const loaded = await loadSavedWeeklyReport(key);

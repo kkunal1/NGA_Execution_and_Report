@@ -31,6 +31,5 @@ export function missingWeeklyReportHsdIds(report: WeeklyReport): string[] {
   const merged = mergeWeeklyReportHsdDetails(report, {});
   return [...new Set((report.hsdFailureSummaries ?? []).filter(({ hsdId }) =>
     !detailText(merged.hsdFailureTitles?.[hsdId]) || !detailText(merged.hsdFailureStatuses?.[hsdId])
-    || normalizeHsdesReportType(merged.hsdFailureReportTypes?.[hsdId]) === "Unknown"
     || merged.hsdFailureDaysOpen?.[hsdId] == null).map(({ hsdId }) => hsdId))];
 }

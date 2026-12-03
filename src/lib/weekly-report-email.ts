@@ -237,7 +237,6 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
   const p1Snapshot = report.p1Snapshot;
   const p1Totals = p1Snapshot?.domains.reduce((total, domain) => ({ total: total.total + domain.total, passed: total.passed + domain.passed, failed: total.failed + domain.failed, blocked: total.blocked + domain.blocked, inProgress: total.inProgress + domain.inProgress, notRun: total.notRun + domain.notRun, other: total.other + domain.other, unavailable: total.unavailable + domain.unavailable }), { total: 0, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 0, other: 0, unavailable: 0 });
   const p1StatusTable = p1Snapshot && p1Totals ? `<section style="margin:22px 0 24px;padding-top:16px;border-top:1px solid #d7e3ee"><h2 style="margin:0 0 4px;color:#204e76;font-size:15px">DMR-AP2 A1 Tape-In VV Test Status</h2><p style="margin:0 0 10px;color:#60788e;font-size:11px">P1-tagged tests · AP2 A0 · latest saved execution snapshot · as of ${escapeHtml(p1Snapshot.statusCapturedAt)}</p>${p1Snapshot.stale ? `<p style="margin:0 0 10px;padding:9px 12px;border-left:3px solid #c1852c;background:#fff6d6;color:#654712;font-size:12px">${escapeHtml(p1Snapshot.warning || "Showing the last successful P1 snapshot.")}</p>` : ""}<div style="overflow-x:auto;border:1px solid #b8cadb"><table style="width:100%;min-width:640px;border-collapse:collapse;font-size:12px"><thead><tr>${["Domain","P1 total","Passed","Failed","Blocked","In progress","Not run"].map((heading) => `<th style="padding:8px 10px;border:1px solid #cbd7e2;background:#204e76;color:#fff;text-align:left">${heading}</th>`).join("")}</tr></thead><tbody>${p1Snapshot.domains.length ? p1Snapshot.domains.map((domain,index) => `<tr style="background:${index%2?"#edf3f9":"#fff"}">${[domain.domain === "Unmapped" ? domain.domain : formatValidationGroupName(domain.domain),domain.total,domain.passed,domain.failed,domain.blocked,domain.inProgress,domain.notRun].map((value,column) => `<${column===0?"th":"td"} style="padding:8px 10px;border:1px solid #cbd7e2;text-align:left;${column===0?"color:#244c70;font-weight:700;":""}${column>0?"font-variant-numeric:tabular-nums;":""}${column===2?"color:#15803d;":""}${column===3?"color:#b91c1c;":""}${column===4?"color:#b45309;":""}">${escapeHtml(String(value))}</${column===0?"th":"td"}>`).join("")}</tr>`).join("") : `<tr><td colspan="7" style="padding:12px;border:1px solid #cbd7e2;text-align:center;color:#647e94">No P1-tagged tests found in this suite.</td></tr>`}</tbody><tfoot><tr>${["Total",p1Totals.total,p1Totals.passed,p1Totals.failed,p1Totals.blocked,p1Totals.inProgress,p1Totals.notRun].map((value,column) => `<${column===0?"th":"td"} style="padding:8px 10px;border:1px solid #b8cadb;background:#dce8f4;color:#173f60;font-weight:700;text-align:left;font-variant-numeric:tabular-nums">${escapeHtml(String(value))}</${column===0?"th":"td"}>`).join("")}</tr></tfoot></table></div>${p1Totals.other||p1Totals.unavailable?`<p style="margin:7px 0 0;color:#60788e;font-size:11px">${[p1Totals.other?`Other states: ${p1Totals.other}`:"",p1Totals.unavailable?`Unavailable states: ${p1Totals.unavailable}`:""].filter(Boolean).map(escapeHtml).join(" · ")}</p>`:""}</section>` : "";
-  const executionSummary = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">Execution Summary</h2>${executionMetricsTable}${executionSummaryNotes}${p1StatusTable}`;
   const executionSummaryHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">Execution Summary</h2>`;
   const domainRows = report.domainSummary ?? [];
   const domainSummary = domainRows.length
@@ -251,6 +250,11 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
   const linksSection = section("Links", reportLinks
     ? `<ul style="padding-left:20px;font-size:13px">${reportLinks}</ul>`
     : `<p style="font-size:13px;color:#60788e">No links configured.</p>`);
+  const emailP1StatusTable = p1StatusTable.replace(
+    /<p style="margin:0 0 10px;color:#60788e;font-size:11px">P1-tagged tests[^<]*<\/p>/,
+    '<p style="margin:0 0 10px;color:#60788e;font-size:11px">P1-tagged tests</p>',
+  );
+  const executionSummary = `${executionSummaryHeading}${executionMetricsTable}${executionSummaryNotes}${linksSection}${emailP1StatusTable}`;
   const oldCpuHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">CPU Breakdown</h2>`;
   const cpuHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">${escapeHtml(displayCpuAllocationTitle(report.cpuBreakdownTitle))}</h2>`;
   const hsdHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">HSDs with 5 or More Failed Runs</h2>`;
@@ -266,9 +270,9 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
   let reportDocument = renderWeeklyReportEmailDocument(report)
     .replace(/Weekly Execution Report/g, "Daily Execution Report")
     .replace(/HSDES Issues by Domain/g, "Open HSDES Issues by Domain")
+    .replace(/<h2 style="[^"]*">Links<\/h2>[\s\S]*?(?=<h2 style="[^"]*">|<footer)/, "")
     .replace(/<h2 style="[^"]*">Execution Summary<\/h2>[\s\S]*?(?=<h2 style="[^"]*">CPU Breakdown<\/h2>)/, executionSummary)
     .replace(oldCpuHeading, cpuHeading)
-    .replace(/<h2 style="[^"]*">Links<\/h2>[\s\S]*?(?=<footer)/, "")
     .replace(/<h2 style="[^"]*">Failure Stage Details<\/h2>[\s\S]*?(?=<footer)/, "")
     .replace(/<footer[^>]*>Generated by NGA Execution Tracker<\/footer>/, "");
   if (bucketizedHsdSection) reportDocument = reportDocument.replace(openHsdesHeading, `${bucketizedHsdSection}${openHsdesHeading}`);
@@ -280,8 +284,7 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
   if (report.sectionVisibility?.cpuAllocation === false || report.cpuAllocationEnabled === false) reportDocument = removeTableSection(reportDocument, cpuHeading);
   if (report.sectionVisibility?.hsdFailureSummary === false) reportDocument = removeTableSection(reportDocument, hsdHeading);
   if (report.sectionVisibility?.openHsdesIssues === false) reportDocument = removeTableSection(reportDocument, openHsdesHeading);
-  const linksBeforeCpu = reportDocument.replace(cpuHeading, `${linksSection}${cpuHeading}`);
-  const domainSummaryBeforeBreakdown = linksBeforeCpu.replace(
+  const domainSummaryBeforeBreakdown = reportDocument.replace(
     /<h2 style="[^"]*">Overall Validation Group <span style="color:#dc2626">Failure Breakdown<\/span><\/h2>/,
     (heading) => `${domainSummary}${failureProgressSection(report)}${heading}`,
   );

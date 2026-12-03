@@ -896,10 +896,17 @@ const reportWithP1Status = {
     domains: [{ domain: "pv_accelerators", total: 64, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 64, other: 0, unavailable: 0 }],
   },
 };
-const p1EmailHtml = renderWeeklyReportEmailHtml(reportWithP1Status);
+const p1EmailHtml = renderWeeklyReportEmailHtml({
+  ...reportWithP1Status,
+  cpuAllocationEnabled: false,
+  links: [{ label: "PV VV Execution Summary Dashboard", url: "https://example.com/dashboard" }],
+});
 const p1HeadingPosition = p1EmailHtml.indexOf("DMR-AP2 A1 Tape-In VV Test Status");
-assert.ok(p1HeadingPosition > p1EmailHtml.indexOf("Execution Summary") && p1HeadingPosition < p1EmailHtml.indexOf("DMR System Allocation Across Teams"), "P1 table is immediately below Execution Summary and before the next report section");
-assert.ok(p1EmailHtml.includes("P1-tagged tests · AP2 A0") && p1EmailHtml.includes("Accelerators"), "P1 table identifies its source cycle and domain");
+const emailLinksPosition = p1EmailHtml.indexOf(">Links</h2>");
+assert.ok(emailLinksPosition > p1EmailHtml.indexOf("Execution Summary") && emailLinksPosition < p1HeadingPosition, "Links render between Execution Summary and the P1 table");
+assert.ok(p1EmailHtml.includes('href="https://example.com/dashboard"') && p1EmailHtml.includes("PV VV Execution Summary Dashboard"), "report links are present in the email body and HTML attachment when CPU allocation is disabled");
+assert.ok(p1EmailHtml.includes("P1-tagged tests</p>") && p1EmailHtml.includes("Accelerators"), "P1 table includes the short label and domain");
+assert.ok(!p1EmailHtml.includes("latest saved execution snapshot") && !p1EmailHtml.includes("as of 2026-12-03T01:01:00.000Z"), "email and HTML omit the P1 snapshot source and timestamp subtitle");
 assert.ok(!renderWeeklyReportEmailHtml(weeklyReport).includes("DMR-AP2 A1 Tape-In VV Test Status"), "P1 table is omitted from reports without the target snapshot");
 assert.ok(weeklyEmailHtml.includes("<title>Daily Execution Report</title>"));
 assert.ok(!weeklyEmailHtml.includes("Weekly Execution Report"));

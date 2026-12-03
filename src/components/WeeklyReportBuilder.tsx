@@ -786,6 +786,11 @@ export default function WeeklyReportBuilder() {
           </div>
           <p className="mt-2 text-xs text-[#60788e]">Execution Attempted includes {report.latestRerunPendingRunning} PendingRunning/PendingGatekeepers reruns (index &gt; 0); those tests also appear in the current Not run count.</p>
           <div className="mt-5 rounded-md border border-[#d4e0eb] bg-[#f7f9fc] px-4 py-3 text-sm leading-relaxed text-[#253646] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(report.executionSummaryText?.trim() || DEFAULT_EXECUTION_SUMMARY_TEXT, executionSummaryValues(report)) }} />
+          <h4 className="mt-5 text-sm font-bold text-[#204e76]">Links</h4>
+          <ul className="mt-2 list-disc pl-5 text-sm">
+            {reportLinks.map((link) => <li key={`${link.label}-${link.url}`}><a href={link.url} target="_blank" rel="noopener noreferrer" className="font-medium text-[#205d92] underline underline-offset-2 hover:text-[#123b60]">{link.label}</a></li>)}
+            {!reportLinks.length && <li className="text-[#647e94]">No links configured.</li>}
+          </ul>
           {p1Snapshot && p1Totals && <section data-copy-section className="mt-6 border-t border-[#d4e0eb] pt-5" aria-labelledby="report-p1-status-heading">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div><h4 id="report-p1-status-heading" className="text-sm font-bold text-[#204e76]">DMR-AP2 A1 Tape-In VV Test Status</h4><p className="mt-1 text-xs text-[#60788e]">P1-tagged tests · AP2 A0 · latest saved execution snapshot</p></div>
@@ -804,11 +809,6 @@ export default function WeeklyReportBuilder() {
             </div>
             {(p1Totals.other > 0 || p1Totals.unavailable > 0) && <p className="mt-2 text-xs text-[#60788e]">{[p1Totals.other > 0 ? `Other states: ${p1Totals.other}` : "", p1Totals.unavailable > 0 ? `Unavailable states: ${p1Totals.unavailable}` : ""].filter(Boolean).join(" · ")}</p>}
           </section>}
-          <h4 className="mt-5 text-sm font-bold text-[#204e76]">Links</h4>
-          <ul className="mt-2 list-disc pl-5 text-sm">
-            {reportLinks.map((link) => <li key={`${link.label}-${link.url}`}><a href={link.url} target="_blank" rel="noopener noreferrer" className="font-medium text-[#205d92] underline underline-offset-2 hover:text-[#123b60]">{link.label}</a></li>)}
-            {!reportLinks.length && <li className="text-[#647e94]">No links configured.</li>}
-          </ul>
           {report.sectionVisibility?.cpuAllocation !== false && <>
           {report.cpuAllocationEnabled !== false && <>
           <h4 className="mt-5 text-sm font-bold text-[#204e76]">{displayCpuAllocationTitle(report.cpuBreakdownTitle)}</h4>

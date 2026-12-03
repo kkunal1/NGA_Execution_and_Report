@@ -13,6 +13,7 @@ import type { CustomExecutionTab } from "@/lib/execution-tabs";
 import { useAppRole } from "@/components/auth-context";
 import { useRefreshSchedule } from "@/components/refresh-context";
 import { cacheSessionValue } from "@/lib/session-cache";
+import { P1_TARGET_SUITE, hasP1TargetSuite } from "@/lib/p1-tagged";
 
 const SUITE_INPUT_KEY = "nga-suite-name-input";
 const NGAI_RUN_KEY = "nga-ngai-last-run";
@@ -146,7 +147,7 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
   const [expandedDomain, setExpandedDomain] = useState<string | null>(null);
   const notRunDialogRef = useRef<HTMLDialogElement>(null);
   const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState(0);
-  const [dashboardSettings, setDashboardSettings] = useState({ showManualAborts: false });
+  const [dashboardSettings, setDashboardSettings] = useState<{ showManualAborts: boolean; p1TableCycleId: string | null }>({ showManualAborts: false, p1TableCycleId: null });
 
   const cacheProfileRun = useCallback((nextRun: RunResult | null) => {
     setRun(nextRun);
@@ -269,8 +270,8 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
       try {
         const response = await fetch("/api/settings/dashboard", { cache: "no-store" });
         if (!response.ok) return;
-        const data = (await response.json()) as { showManualAborts?: boolean };
-        if (!cancelled) setDashboardSettings({ showManualAborts: data.showManualAborts === true });
+        const data = (await response.json()) as { showManualAborts?: boolean; p1TableCycleId?: string | null };
+        if (!cancelled) setDashboardSettings({ showManualAborts: data.showManualAborts === true, p1TableCycleId: data.p1TableCycleId ?? null });
       } catch {
         // Keep manual aborts hidden if shared settings are temporarily unavailable.
       }
@@ -326,6 +327,8 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
         runId?: string;
         version?: string | null;
         nextRefreshAt?: number | null;
+        p1Snapshot?: RunResult["p1Snapshot"];
+        p1Error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? "NGAi query failed");
       const rows = data.rows ?? [];
@@ -348,6 +351,8 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
         },
         rows,
         summary: data.summary as Summary,
+        ...(data.p1Snapshot ? { p1Snapshot: data.p1Snapshot } : {}),
+        ...(data.p1Error ? { p1Error: data.p1Error } : {}),
       };
       setRun(adapted);
       setPersisted(false);
@@ -504,6 +509,14 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
       }
     : null;
   const allSuitesSelected = availableSuites.length > 0 && checkedDataSuites.length === availableSuites.length;
+  const showP1Table = Boolean(customTab?.enabled && customTab.id === dashboardSettings.p1TableCycleId && hasP1TargetSuite(customTab.suiteNames));
+  const p1SuiteSelected = checkedSuiteKeys.has(P1_TARGET_SUITE.toLowerCase());
+  const p1Snapshot = run?.p1Snapshot?.suite.toLowerCase() === P1_TARGET_SUITE.toLowerCase() ? run.p1Snapshot : undefined;
+  const p1Totals = p1Snapshot?.domains.reduce((total, domain) => ({
+    total: total.total + domain.total, passed: total.passed + domain.passed, failed: total.failed + domain.failed,
+    blocked: total.blocked + domain.blocked, inProgress: total.inProgress + domain.inProgress,
+    notRun: total.notRun + domain.notRun, other: total.other + domain.other, unavailable: total.unavailable + domain.unavailable,
+  }), { total: 0, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 0, other: 0, unavailable: 0 });
 
   const downloadReport = async () => {
     if (!displayedRun) return;
@@ -968,6 +981,28 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
               </div>
             </div>
           </dialog>
+
+          {showP1Table && <section className="mt-6" aria-labelledby="p1-tagged-heading">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div><h2 id="p1-tagged-heading" className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">P1 Tagged Tests</h2><p className="mt-1 text-xs text-[var(--text-muted)]">AP2 A0 · latest saved execution snapshot</p></div>
+              {p1SuiteSelected && p1Snapshot && <p className="text-xs tabular-nums text-[var(--text-muted)]">Tags: {new Date(p1Snapshot.tagCapturedAt).toLocaleString()} · Status: {new Date(p1Snapshot.statusCapturedAt).toLocaleString()}</p>}
+            </div>
+            {!p1SuiteSelected ? <p className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-sm text-[var(--text-muted)]">Select the AP2 A0 suite under Loaded suites to view P1 tests.</p>
+              : !p1Snapshot ? <p role="status" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-sm text-[var(--text-muted)]">{run.p1Error || "P1 data will appear after the next cycle refresh or manual Load NGAi data."}</p>
+              : <>
+                {p1Snapshot.stale && <p role="status" className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{p1Snapshot.warning || "Showing the last successful P1 snapshot."}</p>}
+                <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="bg-[var(--surface-alt)] text-xs font-semibold text-[var(--text-muted)]"><tr>{["Domain", "P1 total", "Passed", "Failed", "Blocked", "In progress", "Not run", "Other", "Unavailable"].map((heading) => <th key={heading} scope="col" className="px-3 py-3">{heading}</th>)}</tr></thead>
+                    <tbody>
+                      {p1Snapshot.domains.map((domain) => <tr key={domain.domain} className="border-t border-[var(--border)] even:bg-[var(--surface-alt)]"><th scope="row" className="px-3 py-2.5 font-medium text-[var(--text)]">{domain.domain === "Unmapped" ? domain.domain : formatValidationGroupName(domain.domain)}</th><td className="px-3 py-2.5 tabular-nums">{domain.total}</td><td className="px-3 py-2.5 tabular-nums text-green-600">{domain.passed}</td><td className="px-3 py-2.5 tabular-nums text-red-600">{domain.failed}</td><td className="px-3 py-2.5 tabular-nums text-amber-600">{domain.blocked}</td><td className="px-3 py-2.5 tabular-nums">{domain.inProgress}</td><td className="px-3 py-2.5 tabular-nums">{domain.notRun}</td><td className="px-3 py-2.5 tabular-nums">{domain.other}</td><td className="px-3 py-2.5 tabular-nums">{domain.unavailable}</td></tr>)}
+                      {!p1Snapshot.domains.length && <tr><td colSpan={9} className="px-4 py-6 text-center text-[var(--text-muted)]">No P1-tagged tests found in this suite.</td></tr>}
+                    </tbody>
+                    {p1Totals && <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-alt)] font-semibold text-[var(--text)]"><tr><th scope="row" className="px-3 py-3">Total</th>{[p1Totals.total, p1Totals.passed, p1Totals.failed, p1Totals.blocked, p1Totals.inProgress, p1Totals.notRun, p1Totals.other, p1Totals.unavailable].map((value, index) => <td key={index} className="px-3 py-3 tabular-nums">{value}</td>)}</tr></tfoot>}
+                  </table>
+                </div>
+              </>}
+          </section>}
 
           {(s.byDomain ?? []).length > 1 && (
             <section className="mt-6">

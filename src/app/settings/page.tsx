@@ -6,6 +6,7 @@ import { DATA_PROVIDERS, DATA_PROVIDER_KEY, NGAI_PROXY_KEY, NGAI_VPN_KEY, type D
 import { DATA_BACKUP_CATEGORIES, DATA_BACKUP_CATEGORY_KEYS, type DataBackupCategory } from "@/lib/data-backup-types";
 import type { ConfigCoverageMapping } from "@/lib/config-coverage-settings";
 import type { CustomExecutionTab } from "@/lib/execution-tabs";
+import { hasP1TargetSuite } from "@/lib/p1-tagged";
 import { THEMES, THEME_KEY, isThemeId, type ThemeId } from "@/lib/theme";
 import WeeklyReportMailPanel from "@/components/WeeklyReportMailPanel";
 import { DEFAULT_WEEKLY_REPORT_SECTIONS, type WeeklyReportSectionSettings } from "@/lib/weekly-report-visibility";
@@ -49,6 +50,7 @@ type GraphMailForm = {
 
 type DashboardSettings = {
   showManualAborts: boolean;
+  p1TableCycleId: string | null;
   poolSystems: boolean;
   weeklyReport: boolean;
   weeklyReportUpdate: boolean;
@@ -116,6 +118,7 @@ export default function SettingsPage() {
   const [coverageMappingsError, setCoverageMappingsError] = useState("");
   const [dashboardSettings, setDashboardSettings] = useState<DashboardSettings>({
     showManualAborts: false,
+    p1TableCycleId: null,
     poolSystems: false,
     weeklyReport: false,
     weeklyReportUpdate: false,
@@ -281,6 +284,7 @@ export default function SettingsPage() {
         if (!response.ok) throw new Error(data.error || "Could not load dashboard settings.");
         setDashboardSettings({
           showManualAborts: data.showManualAborts === true,
+          p1TableCycleId: data.p1TableCycleId ?? null,
           poolSystems: data.poolSystems,
           weeklyReport: data.weeklyReport === true,
           weeklyReportUpdate: data.weeklyReportUpdate === true,
@@ -786,6 +790,10 @@ export default function SettingsPage() {
   const orderedExecutionMenu = executionMenuOrder
     .map((id) => ({ id, ...executionMenuLabels.get(id) }))
     .filter((item): item is { id: string; name: string; detail?: string } => Boolean(item.name));
+  const p1TableCandidates = customExecutionTabs.filter((tab) => tab.enabled && hasP1TargetSuite(tab.suiteNames));
+  const p1TableTab = p1TableCandidates.find((tab) => tab.id === dashboardSettings.p1TableCycleId)
+    ?? p1TableCandidates.find((tab) => tab.name.trim().toLowerCase() === "dmr ap2 vv a0 execution")
+    ?? (p1TableCandidates.length === 1 ? p1TableCandidates[0] : undefined);
 
   const automaticRefreshSection = (
     <section className="h-full rounded-lg border border-[var(--accent)] bg-[var(--header-from)] p-5 shadow-sm" aria-labelledby="refresh-heading">
@@ -948,7 +956,7 @@ export default function SettingsPage() {
         <div className="mt-4 overflow-x-auto rounded-md border border-[var(--border)]">
           <table className="w-full min-w-[480px] border-collapse text-left text-sm">
             <thead className="bg-[var(--surface-alt)] text-xs font-semibold text-[var(--text-muted)]"><tr><th className="px-3 py-2.5">Setting</th><th className="px-3 py-2.5">Description</th><th className="w-24 px-3 py-2.5 text-center">Show</th></tr></thead>
-            <tbody className="divide-y divide-[var(--border)]"><tr><td className="px-3 py-3 font-medium text-[var(--text)]">Show Aborted Manually in Aborted Tests</td><td className="px-3 py-3 text-sm text-[var(--text-muted)]">Include manual aborts in the table and total.</td><td className="px-3 py-3 text-center"><input type="checkbox" role="switch" checked={dashboardSettings.showManualAborts} onChange={(event) => void saveDashboardSettings({ ...dashboardSettings, showManualAborts: event.target.checked })} aria-label="Show aborted manually in aborted tests" className="h-4 w-4 accent-[var(--accent)]" /></td></tr></tbody>
+            <tbody className="divide-y divide-[var(--border)]"><tr><td className="px-3 py-3 font-medium text-[var(--text)]">Show Aborted Manually in Aborted Tests</td><td className="px-3 py-3 text-sm text-[var(--text-muted)]">Include manual aborts in the table and total.</td><td className="px-3 py-3 text-center"><input type="checkbox" role="switch" checked={dashboardSettings.showManualAborts} onChange={(event) => void saveDashboardSettings({ ...dashboardSettings, showManualAborts: event.target.checked })} aria-label="Show aborted manually in aborted tests" className="h-4 w-4 accent-[var(--accent)]" /></td></tr><tr><td className="px-3 py-3 font-medium text-[var(--text)]">P1 Tagged Tests</td><td className="px-3 py-3 text-sm text-[var(--text-muted)]">{p1TableTab ? `Show for ${p1TableTab.name}.` : "The enabled AP2 A0 execution tab and suite are required."}</td><td className="px-3 py-3 text-center"><input type="checkbox" role="switch" checked={Boolean(p1TableTab && dashboardSettings.p1TableCycleId === p1TableTab.id)} disabled={!p1TableTab || customTabsLoading} onChange={(event) => void saveDashboardSettings({ ...dashboardSettings, p1TableCycleId: event.target.checked ? p1TableTab?.id ?? null : null })} aria-label="Show P1 tagged tests" className="h-4 w-4 accent-[var(--accent)] disabled:opacity-50" /></td></tr></tbody>
           </table>
         </div>
         <p className="mt-3 text-sm text-[var(--text-muted)]" role="status" aria-live="polite">{dashboardSettingsSaved ? "Execution Report setting saved." : dashboardSettings.showManualAborts ? "Manual aborts are shown." : "Manual aborts are hidden from the table and total."}</p>

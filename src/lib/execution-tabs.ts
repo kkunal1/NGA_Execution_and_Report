@@ -207,7 +207,8 @@ export async function saveCustomExecutionTabRun(id: string, run: RunResult) {
   const existing = await loadCustomExecutionTabSnapshot(id);
   const changed = !existing?.run || createHash("sha256").update(JSON.stringify(existing.run.rows)).digest("hex") !==
     createHash("sha256").update(JSON.stringify(run.rows)).digest("hex");
-  if (!changed && existing?.run) return { changed, run: existing.run, version: await getCustomExecutionTabVersion(id) };
+  const p1Changed = JSON.stringify([existing?.run?.p1Snapshot, existing?.run?.p1Error]) !== JSON.stringify([run.p1Snapshot, run.p1Error]);
+  if (!changed && !p1Changed && existing?.run) return { changed, run: existing.run, version: await getCustomExecutionTabVersion(id) };
   await writeSnapshot(id, {
     run,
     abortedRows: existing?.abortedRows ?? [],

@@ -40,6 +40,7 @@ import { aggregateExecutionData, executionHistoryUrl, plannedConfigurationsUrl, 
 import { baseExecutionConfigName, categorizeExecutionAttempt, formatExecutionCategoryCounts, formatExecutionDays, groupDomainExecutionCategories, groupExecutionSystemsByConfig } from "../src/lib/execution-data-view.ts";
 import { buildExecutionDataHtml, executionDataHtmlFilename } from "../src/lib/execution-data-export.ts";
 import { cacheSessionValue } from "../src/lib/session-cache.ts";
+import { P1_TARGET_SUITE, hasP1TargetSuite, summarizeP1Tests } from "../src/lib/p1-tagged.ts";
 
 const ngaiAuthTestDir = await mkdtemp(path.join(tmpdir(), "nga-auth-test-"));
 try {
@@ -98,6 +99,109 @@ try {
   `], { env: { ...process.env, NGA_DATA_DIR: visibilityTestDir }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 } finally {
   await rm(visibilityTestDir, { recursive: true, force: true });
+}
+
+assert.equal(hasP1TargetSuite([P1_TARGET_SUITE.toLowerCase()]), true);
+assert.equal(hasP1TargetSuite([`${P1_TARGET_SUITE}_extra`]), false);
+assert.equal(DEFAULT_DASHBOARD_SETTINGS.p1TableCycleId, null, "P1 tag queries are disabled by default");
+const p1Rows = [
+  { suite: P1_TARGET_SUITE, state: "Passed", raw: { testLineId: "ONE" } },
+  { suite: P1_TARGET_SUITE, state: "PendingGatekeepers", raw: { testLineId: "two" } },
+  { suite: P1_TARGET_SUITE, state: "PendingRunning", raw: { testLineId: "three" } },
+  { suite: P1_TARGET_SUITE, state: "Failed", raw: { testLineId: "duplicate" } },
+  { suite: P1_TARGET_SUITE, state: "Passed", raw: { testLineId: "duplicate" } },
+];
+const p1Lines = [
+  { id: "one", domain: "pv_memory", goStatus: "Go" },
+  { id: "two", domain: "pv_memory", goStatus: "Blocked" },
+  { id: "three", domain: "pv_memory", goStatus: "Go" },
+  { id: "missing", domain: "pv_memory", goStatus: "Go" },
+  { id: "duplicate", domain: "pv_memory", goStatus: "Go" },
+  { id: "one", domain: "pv_memory", goStatus: "Go" },
+];
+assert.deepEqual(summarizeP1Tests(p1Lines, p1Rows, "tag-time", "status-time").domains, [{ domain: "pv_memory", total: 5, passed: 1, failed: 0, blocked: 1, inProgress: 0, notRun: 1, other: 0, unavailable: 2 }]);
+assert.throws(() => summarizeP1Tests([...p1Lines, { id: "one", domain: "pv_reset", goStatus: "Go" }], p1Rows, "tag-time", "status-time"), /conflicting/);
+assert.equal(summarizeP1Tests([{ id: "two", domain: "pv_memory", goStatus: "" }], p1Rows, "tag-time", "status-time").domains[0].unavailable, 1, "PendingGatekeepers without GoStatus is not guessed");
+const p1WithEmptyDomain = summarizeP1Tests(p1Lines, [...p1Rows, { suite: P1_TARGET_SUITE, state: "Passed", domain: "pv_reset", raw: { testLineId: "non-p1" } }], "tag-time", "status-time");
+assert.equal(p1WithEmptyDomain.domains.find((domain) => domain.domain === "pv_reset").total, 0, "available domains without P1 tags remain visible as zero");
+
+const p1RefreshTestDir = await mkdtemp(path.join(tmpdir(), "nga-p1-refresh-"));
+try {
+  execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { createServer } from "node:http";
+    let tagCalls = 0, tagCount = 1, failTags = false, largeTags = false, incompleteTags = false;
+    const server = createServer((request, response) => {
+      const url = new URL(request.url, "http://127.0.0.1");
+      response.setHeader("content-type", "application/json");
+      if (url.pathname.endsWith("/TestLine")) {
+        tagCalls++;
+        assert.ok(url.searchParams.get("$filter").includes("LatestTestLineTag/any"));
+        assert.equal(url.searchParams.get("$top"), "1000");
+        if (failTags) { response.writeHead(503); response.end("{}"); return; }
+        if (largeTags) {
+          const skip = Number(url.searchParams.get("$skip") || 0);
+          const lines = Array.from({ length: Math.min(1000, 1001 - skip) }, (_, index) => ({ testLineId: "line-" + (skip + index), goStatus: "Go", validationGroup: { testGroupName: "pv_memory" } }));
+          response.end(JSON.stringify({ value: lines, "@odata.count": 1001 }));
+          return;
+        }
+        const lines = ["one", "two"].slice(0, tagCount).map((testLineId) => ({ testLineId, goStatus: "Go", validationGroup: { testGroupName: "pv_memory" } }));
+        response.end(JSON.stringify({ value: lines, "@odata.count": incompleteTags ? lines.length + 1 : lines.length }));
+        return;
+      }
+      response.end(JSON.stringify({ value: [
+        { testLineId: "one", testRunId: "run-one", state: "Passed", testLine: { testLineName: "one", goStatus: "Go" }, validationGroup: { testGroupName: "pv_memory" } },
+        { testLineId: "two", testRunId: "run-two", state: "Failed", testLine: { testLineName: "two", goStatus: "Go" }, validationGroup: { testGroupName: "pv_memory" } },
+      ], "@odata.count": 2 }));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      process.env.NGAI_API_URL = "http://127.0.0.1:" + server.address().port + "/TestRunComposite";
+      process.env.NO_PROXY = "127.0.0.1";
+      process.env.NGAI_PROXY_URL = "";
+      const { P1_TARGET_SUITE } = await import("./src/lib/p1-tagged.ts");
+      const { createCustomExecutionTab, loadCustomExecutionTabSnapshot } = await import("./src/lib/execution-tabs.ts");
+      const { DEFAULT_DASHBOARD_SETTINGS, saveDashboardSettings } = await import("./src/lib/dashboard-settings.ts");
+      const { refreshNGAiData } = await import("./src/lib/ngai-refresh-service.ts");
+      const tab = await createCustomExecutionTab("DMR AP2 VV A0 Execution", [P1_TARGET_SUITE]);
+      const options = { persist: true, customTabId: tab.id, markSchedule: false };
+      await refreshNGAiData([P1_TARGET_SUITE], options);
+      assert.equal(tagCalls, 0, "disabled P1 table must not query tags");
+      await saveDashboardSettings({ ...DEFAULT_DASHBOARD_SETTINGS, p1TableCycleId: tab.id });
+      const first = await refreshNGAiData([P1_TARGET_SUITE], options);
+      assert.equal(first.p1Snapshot.domains[0].total, 1);
+      assert.equal(first.p1Snapshot.domains[0].passed, 1);
+      const otherTab = await createCustomExecutionTab("Other execution", [P1_TARGET_SUITE]);
+      const other = await refreshNGAiData([P1_TARGET_SUITE], { ...options, customTabId: otherTab.id });
+      assert.equal(other.p1Snapshot, undefined, "another tab with the same suite must not receive the P1 table");
+      assert.equal(tagCalls, 1, "another tab must not issue a P1 tag query");
+      tagCount = 2;
+      const tagOnly = await refreshNGAiData([P1_TARGET_SUITE], options);
+      assert.equal(tagOnly.changed, false, "unchanged run rows do not trigger extra aborted-test refresh");
+      assert.equal(tagOnly.p1Snapshot.domains[0].total, 2);
+      assert.equal((await loadCustomExecutionTabSnapshot(tab.id)).run.p1Snapshot.domains[0].failed, 1, "tag-only changes update the saved snapshot");
+      failTags = true;
+      const failed = await refreshNGAiData([P1_TARGET_SUITE], options);
+      assert.equal(failed.p1Snapshot.stale, true);
+      assert.equal(failed.p1Snapshot.domains[0].total, 2, "failed tag lookups retain the previous summary");
+      assert.ok(failed.p1Error);
+      await saveDashboardSettings({ ...DEFAULT_DASHBOARD_SETTINGS, p1TableCycleId: null });
+      await refreshNGAiData([P1_TARGET_SUITE], options);
+      assert.equal(tagCalls, 3, "turning off the table stops P1 tag queries");
+      const { fetchP1TaggedTestLines } = await import("./src/lib/p1-tagged-nga.ts");
+      failTags = false;
+      largeTags = true;
+      assert.equal((await fetchP1TaggedTestLines()).length, 1001, "P1 tag lookup retrieves all pages");
+      assert.equal(tagCalls, 5);
+      largeTags = false;
+      incompleteTags = true;
+      await assert.rejects(fetchP1TaggedTestLines(), /incomplete/, "partial P1 tag responses must not be shown as complete");
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  `], { env: { ...process.env, NGA_DATA_DIR: p1RefreshTestDir, NGAI_API_TOKEN: "", NGAI_COOKIE: "" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+} finally {
+  await rm(p1RefreshTestDir, { recursive: true, force: true });
 }
 
 const sessionEntries = new Map([["unrelated", "keep"]]);

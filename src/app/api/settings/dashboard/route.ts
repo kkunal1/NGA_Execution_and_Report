@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/auth";
 import { getDashboardSettings, normalizeAutoDailyReportByCycle, saveDashboardSettings, type DashboardSettings, type WeeklyReportSectionSettings } from "@/lib/dashboard-settings";
+import { getCustomExecutionTab, isExecutionTabId } from "@/lib/execution-tabs";
+import { hasP1TargetSuite } from "@/lib/p1-tagged";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,13 +32,20 @@ export async function PUT(req: Request) {
       (body.weeklyReportEmail !== undefined && typeof body.weeklyReportEmail !== "boolean") ||
       (body.executionData !== undefined && typeof body.executionData !== "boolean") ||
       (body.ngaiIdentityTest !== undefined && typeof body.ngaiIdentityTest !== "boolean") ||
+      (body.p1TableCycleId !== undefined && body.p1TableCycleId !== null && !isExecutionTabId(body.p1TableCycleId)) ||
       (body.autoDailyReportByCycle !== undefined && (!body.autoDailyReportByCycle || typeof body.autoDailyReportByCycle !== "object" || Array.isArray(body.autoDailyReportByCycle))) ||
       !validWeeklyReportSections || typeof body.ngaiTestRunData !== "boolean" ||
       (body.weeklyReportMode !== "dateRange" && body.weeklyReportMode !== "workWeek")) {
       return NextResponse.json({ error: "Invalid dashboard or Weekly Report settings." }, { status: 400 });
     }
+    const p1TableCycleId = body.p1TableCycleId === undefined ? currentSettings.p1TableCycleId : body.p1TableCycleId as string | null;
+    if (p1TableCycleId && p1TableCycleId !== currentSettings.p1TableCycleId) {
+      const tab = await getCustomExecutionTab(p1TableCycleId);
+      if (!tab?.enabled || !hasP1TargetSuite(tab.suiteNames)) return NextResponse.json({ error: "Select an enabled AP2 A0 execution tab with the target suite." }, { status: 400 });
+    }
     const settings: DashboardSettings = {
       showManualAborts: body.showManualAborts,
+      p1TableCycleId,
       poolSystems: body.poolSystems,
       weeklyReport: body.weeklyReport,
       weeklyReportUpdate: body.weeklyReportUpdate === true,

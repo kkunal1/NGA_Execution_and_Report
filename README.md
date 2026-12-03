@@ -74,6 +74,12 @@ NGAi suite names (one per line), then save the tab. Existing tabs can be edited,
 or disabled, and reordered. The app allows up to 20 custom tabs and 10 suites per tab.
 Custom tabs use the NGAi historical data flow.
 
+In **Settings → Execution Report Setting**, admins can enable the temporary P1 Tagged
+Tests table for the AP2 A0 custom tab. The table is off by default and updates on that
+cycle's scheduled or manual refresh, with a separate P1 TestLine lookup. A failed lookup
+retains the last successful P1 snapshot and marks it stale. This table is not included
+in the existing report export.
+
 ### All Execution Systems
 
 Shows systems and uncovered configurations for the configured pools. Select pools to

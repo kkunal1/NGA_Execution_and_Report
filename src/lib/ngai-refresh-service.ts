@@ -1,8 +1,11 @@
 import { getLatestVersion, saveAbortedSnapshot, saveLatestIfChanged } from "./store";
 import { getRefreshSettings, getRefreshStatus, markRefreshCompleted, markRefreshCycleCompleted, saveRefreshSuites } from "./refresh-settings";
 import { loadAbortedTests, loadTestRunQuery } from "./test-run-data";
-import { getCustomExecutionTab, getCustomExecutionTabVersion, saveCustomExecutionTabAborted, saveCustomExecutionTabRun, updateCustomExecutionTabSuites } from "./execution-tabs";
+import { getCustomExecutionTab, getCustomExecutionTabVersion, loadCustomExecutionTabSnapshot, saveCustomExecutionTabAborted, saveCustomExecutionTabRun, updateCustomExecutionTabSuites } from "./execution-tabs";
 import { normalizeSuiteNames } from "./normalize";
+import { getDashboardSettings } from "./dashboard-settings";
+import { hasP1TargetSuite, summarizeP1Tests, type P1Snapshot } from "./p1-tagged";
+import { fetchP1TaggedTestLines } from "./p1-tagged-nga";
 import type { NetworkOverride } from "./proxy";
 import type { RunResult } from "./types";
 
@@ -22,6 +25,25 @@ export async function refreshNGAiData(
     const suiteNames = normalizeSuiteNames(suiteInput ?? customTab?.suiteNames);
     if (customTab && suiteNames.length === 0) throw new TypeError("Add at least one suite to this execution tab.");
     const result = await loadTestRunQuery(suiteNames, options.network);
+    const statusCapturedAt = new Date().toISOString();
+    let p1Snapshot: P1Snapshot | undefined;
+    let p1Error: string | undefined;
+    if (customTab && options.persist && result.rows.length > 0 && hasP1TargetSuite(customTab.suiteNames) && hasP1TargetSuite(suiteNames)) {
+      const previousP1 = (await loadCustomExecutionTabSnapshot(customTab.id))?.run?.p1Snapshot;
+      try {
+        const p1Enabled = (await getDashboardSettings()).p1TableCycleId === customTab.id && customTab.enabled;
+        if (p1Enabled) {
+          if (result.warnings.length) throw new Error("Execution snapshot is incomplete.");
+          const lines = await fetchP1TaggedTestLines(options.network);
+          p1Snapshot = summarizeP1Tests(lines, result.rows, new Date().toISOString(), statusCapturedAt);
+        } else if (previousP1) {
+          p1Snapshot = { ...previousP1, stale: true, warning: "P1 data was not refreshed for this snapshot." };
+        }
+      } catch {
+        p1Error = "P1 data could not be refreshed. The previous P1 snapshot is shown when available.";
+        if (previousP1) p1Snapshot = { ...previousP1, stale: true, warning: p1Error };
+      }
+    }
     let changed = false;
     let runId: string | null = null;
     let version = customTab ? await getCustomExecutionTabVersion(customTab.id) : await getLatestVersion();
@@ -50,6 +72,8 @@ export async function refreshNGAiData(
         },
         rows: result.rows,
         summary: result.summary,
+        ...(p1Snapshot ? { p1Snapshot } : {}),
+        ...(p1Error ? { p1Error } : {}),
       };
       const saved = customTab
         ? await saveCustomExecutionTabRun(customTab.id, run)
@@ -79,7 +103,7 @@ export async function refreshNGAiData(
       : cycleId
         ? await markRefreshCycleCompleted(settings, cycleId)
         : await markRefreshCompleted(settings.intervalSeconds);
-    return { ...result, changed, runId, version, ...refreshStatus };
+    return { ...result, ...(p1Snapshot ? { p1Snapshot } : {}), ...(p1Error ? { p1Error } : {}), changed, runId, version, ...refreshStatus };
   } finally {
     release();
   }

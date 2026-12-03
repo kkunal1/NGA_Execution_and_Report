@@ -7,6 +7,7 @@ export type { WeeklyReportSectionSettings } from "./weekly-report-visibility";
 
 export type DashboardSettings = {
   showManualAborts: boolean;
+  p1TableCycleId: string | null;
   poolSystems: boolean;
   weeklyReport: boolean;
   weeklyReportUpdate: boolean;
@@ -23,6 +24,7 @@ export type DashboardSettings = {
 
 export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = {
   showManualAborts: false,
+  p1TableCycleId: null,
   poolSystems: false,
   weeklyReport: false,
   weeklyReportUpdate: false,
@@ -76,6 +78,7 @@ export async function getDashboardSettings(): Promise<DashboardSettings> {
     const saved = JSON.parse(await readFile(settingsPath, "utf8")) as Partial<DashboardSettings>;
     return {
       showManualAborts: saved.showManualAborts ?? DEFAULT_DASHBOARD_SETTINGS.showManualAborts,
+      p1TableCycleId: typeof saved.p1TableCycleId === "string" && /^[a-f0-9]{32}$/i.test(saved.p1TableCycleId) ? saved.p1TableCycleId : null,
       poolSystems: saved.poolSystems ?? DEFAULT_DASHBOARD_SETTINGS.poolSystems,
       weeklyReport: saved.weeklyReport ?? DEFAULT_DASHBOARD_SETTINGS.weeklyReport,
       weeklyReportUpdate: saved.weeklyReportUpdate ?? DEFAULT_DASHBOARD_SETTINGS.weeklyReportUpdate,

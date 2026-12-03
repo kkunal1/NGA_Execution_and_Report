@@ -1,3 +1,5 @@
+import type { P1Snapshot } from "./p1-tagged";
+
 export type StateBucket =
   | "Passed"
   | "Failed"
@@ -109,6 +111,8 @@ export type RunResult = {
   meta: RunMeta;
   rows: TestRow[];
   summary: Summary;
+  p1Snapshot?: P1Snapshot;
+  p1Error?: string;
 };
 
 export type StepInfo = { name: string; state: string };

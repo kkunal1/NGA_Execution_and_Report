@@ -2,6 +2,8 @@ import { canonicalizeSightingDomain, fetchHsdesArticleDetails, fetchHsdesIssueDa
 import { generateWeeklyReport, type WeeklyReport } from "./weekly-report";
 import { getWeeklyReportSettings } from "./weekly-report-settings";
 import { getDashboardSettings } from "./dashboard-settings";
+import { getCustomExecutionTab, loadCustomExecutionTabSnapshot } from "./execution-tabs";
+import { isP1SnapshotEligible } from "./p1-tagged";
 import { withFailureProgress } from "./saved-weekly-reports";
 import { mergeWeeklyReportHsdDetails, missingWeeklyReportHsdIds, type WeeklyReportHsdDetails } from "./weekly-report-hsd-details";
 
@@ -37,6 +39,17 @@ export async function completeWeeklyReportHsdDetails(report: WeeklyReport, fetch
 export async function generateCompleteWeeklyReport(suites: string[], from: Date, to: Date, cycle?: { id: string; name: string }) {
   const [settings, dashboardSettings] = await Promise.all([getWeeklyReportSettings(cycle?.id), getDashboardSettings()]);
   const sectionVisibility = dashboardSettings.weeklyReportSections;
+  let p1Snapshot;
+  if (cycle?.id && cycle.id === dashboardSettings.p1TableCycleId) {
+    try {
+      const tab = await getCustomExecutionTab(cycle.id);
+      if (tab && isP1SnapshotEligible({ cycleId: cycle.id, enabledCycleId: dashboardSettings.p1TableCycleId, tabEnabled: tab.enabled, tabSuites: tab.suiteNames, reportSuites: suites })) {
+        p1Snapshot = (await loadCustomExecutionTabSnapshot(cycle.id))?.run?.p1Snapshot;
+      }
+    } catch {
+      p1Snapshot = undefined;
+    }
+  }
   const [report, sightingResult] = await Promise.all([
     generateWeeklyReport(suites, from, to, settings.bkc, settings.teamPlatformCounts, settings.links, settings.cpuColumns, settings.cpuBreakdownTitle, settings.cpuBaseLabels, settings.executionSummaryText),
     fetchHsdesIssueData(settings.hsdesLink)
@@ -60,6 +73,7 @@ export async function generateCompleteWeeklyReport(suites: string[], from: Date,
   return withFailureProgress(await completeWeeklyReportHsdDetails({
     ...report,
     ...(cycle ? { executionCycleId: cycle.id, executionCycleName: cycle.name } : {}),
+    ...(p1Snapshot ? { p1Snapshot } : {}),
     sectionVisibility,
     teamPlatformCounts: sectionVisibility.cpuAllocation ? report.teamPlatformCounts : [],
     cpuColumns: sectionVisibility.cpuAllocation ? report.cpuColumns : [],

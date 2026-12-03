@@ -28,6 +28,11 @@ export function hasP1TargetSuite(suites: string[]) {
   return suites.some((suite) => suite.trim().toLowerCase() === P1_TARGET_SUITE.toLowerCase());
 }
 
+export function isP1SnapshotEligible(input: { cycleId?: string; enabledCycleId: string | null; tabEnabled: boolean; tabSuites: string[]; reportSuites: string[] }) {
+  return Boolean(input.cycleId && input.cycleId === input.enabledCycleId && input.tabEnabled &&
+    hasP1TargetSuite(input.tabSuites) && hasP1TargetSuite(input.reportSuites));
+}
+
 export function summarizeP1Tests(lines: P1TestLine[], rows: TestRow[], tagCapturedAt: string, statusCapturedAt: string): P1Snapshot {
   const runsById = new Map<string, TestRow[]>();
   const availableDomains = new Set<string>();

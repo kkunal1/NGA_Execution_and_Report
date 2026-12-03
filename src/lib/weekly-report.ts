@@ -6,6 +6,7 @@ import { resolveDispatcher } from "./proxy";
 import type { AgedHsdesIssue, HsdesIssue } from "./hsdes-sightings";
 import type { CustomReportTable } from "./weekly-report-settings";
 import type { WeeklyReportSectionSettings } from "./dashboard-settings";
+import type { P1Snapshot } from "./p1-tagged";
 import { DEFAULT_CPU_BASE_LABELS, DEFAULT_CPU_BREAKDOWN_TITLE, DEFAULT_TEAM_PLATFORM_COUNTS, DEFAULT_WEEKLY_REPORT_BKC, DEFAULT_WEEKLY_REPORT_LINKS, type CpuBaseLabels, type TeamPlatformCount, type WeeklyReportLink } from "./weekly-report-settings";
 
 const PAGE_SIZE = 1000;
@@ -86,6 +87,7 @@ export type WeeklyReport = {
   executionCycleId?: string;
   isCurrentDaySnapshot?: boolean;
   executionCycleName?: string;
+  p1Snapshot?: P1Snapshot;
   from: string;
   to: string;
   planned: number;

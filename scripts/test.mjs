@@ -40,7 +40,7 @@ import { aggregateExecutionData, executionHistoryUrl, plannedConfigurationsUrl, 
 import { baseExecutionConfigName, categorizeExecutionAttempt, formatExecutionCategoryCounts, formatExecutionDays, groupDomainExecutionCategories, groupExecutionSystemsByConfig } from "../src/lib/execution-data-view.ts";
 import { buildExecutionDataHtml, executionDataHtmlFilename } from "../src/lib/execution-data-export.ts";
 import { cacheSessionValue } from "../src/lib/session-cache.ts";
-import { P1_TARGET_SUITE, hasP1TargetSuite, summarizeP1Tests } from "../src/lib/p1-tagged.ts";
+import { P1_TARGET_SUITE, hasP1TargetSuite, isP1SnapshotEligible, summarizeP1Tests } from "../src/lib/p1-tagged.ts";
 
 const ngaiAuthTestDir = await mkdtemp(path.join(tmpdir(), "nga-auth-test-"));
 try {
@@ -103,6 +103,10 @@ try {
 
 assert.equal(hasP1TargetSuite([P1_TARGET_SUITE.toLowerCase()]), true);
 assert.equal(hasP1TargetSuite([`${P1_TARGET_SUITE}_extra`]), false);
+assert.equal(isP1SnapshotEligible({ cycleId: "ap2", enabledCycleId: "ap2", tabEnabled: true, tabSuites: [P1_TARGET_SUITE], reportSuites: [P1_TARGET_SUITE] }), true);
+assert.equal(isP1SnapshotEligible({ cycleId: "b0", enabledCycleId: "ap2", tabEnabled: true, tabSuites: [P1_TARGET_SUITE], reportSuites: [P1_TARGET_SUITE] }), false);
+assert.equal(isP1SnapshotEligible({ cycleId: "ap2", enabledCycleId: "ap2", tabEnabled: false, tabSuites: [P1_TARGET_SUITE], reportSuites: [P1_TARGET_SUITE] }), false);
+assert.equal(isP1SnapshotEligible({ cycleId: "ap2", enabledCycleId: "ap2", tabEnabled: true, tabSuites: ["other"], reportSuites: [P1_TARGET_SUITE] }), false);
 assert.equal(DEFAULT_DASHBOARD_SETTINGS.p1TableCycleId, null, "P1 tag queries are disabled by default");
 const p1Rows = [
   { suite: P1_TARGET_SUITE, state: "Passed", raw: { testLineId: "ONE" } },
@@ -881,6 +885,22 @@ assert.ok(!weeklyEmailHtml.includes("Suites:</b>"), "email header omits the suit
 assert.ok(!weeklyEmailHtml.includes('color:#60788e;font-size:12px">Generated '), "email header omits the generated timestamp");
 assert.ok(weeklyEmailHtml.includes("Execution Summary"));
 assert.ok(!weeklyEmailHtml.includes("DMR-AP1 B0 Execution Status Summary"), "report summary is suite-neutral");
+const reportWithP1Status = {
+  ...weeklyReport,
+  executionCycleId: "p1-target-cycle",
+  p1Snapshot: {
+    suite: "Oak_Stream_Platform_1_DMR-Platform_Beta-PAIV-Platform-AP2_A0_VV_Tests_Cycle",
+    tagCapturedAt: "2026-12-03T01:00:00.000Z",
+    statusCapturedAt: "2026-12-03T01:01:00.000Z",
+    stale: false,
+    domains: [{ domain: "pv_accelerators", total: 64, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 64, other: 0, unavailable: 0 }],
+  },
+};
+const p1EmailHtml = renderWeeklyReportEmailHtml(reportWithP1Status);
+const p1HeadingPosition = p1EmailHtml.indexOf("DMR-AP2 A1 Tape-In VV Test Status");
+assert.ok(p1HeadingPosition > p1EmailHtml.indexOf("Execution Summary") && p1HeadingPosition < p1EmailHtml.indexOf("DMR System Allocation Across Teams"), "P1 table is immediately below Execution Summary and before the next report section");
+assert.ok(p1EmailHtml.includes("P1-tagged tests · AP2 A0") && p1EmailHtml.includes("Accelerators"), "P1 table identifies its source cycle and domain");
+assert.ok(!renderWeeklyReportEmailHtml(weeklyReport).includes("DMR-AP2 A1 Tape-In VV Test Status"), "P1 table is omitted from reports without the target snapshot");
 assert.ok(weeklyEmailHtml.includes("<title>Daily Execution Report</title>"));
 assert.ok(!weeklyEmailHtml.includes("Weekly Execution Report"));
 assert.ok(weeklyEmailHtml.includes("DOMAIN-WISE DATA"));

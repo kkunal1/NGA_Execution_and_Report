@@ -534,6 +534,12 @@ export default function WeeklyReportBuilder() {
   const attempted = report ? report.latestPassed + report.latestFailed + report.latestRerunPendingRunning : 0;
   const yetToAttempt = report ? weeklyReportYetToAttemptCount(report) : 0;
   const reportLinks = Array.isArray(report?.links) ? report.links : [];
+  const p1Snapshot = report?.p1Snapshot;
+  const p1Totals = p1Snapshot?.domains.reduce((total, domain) => ({
+    total: total.total + domain.total, passed: total.passed + domain.passed, failed: total.failed + domain.failed,
+    blocked: total.blocked + domain.blocked, inProgress: total.inProgress + domain.inProgress,
+    notRun: total.notRun + domain.notRun, other: total.other + domain.other, unavailable: total.unavailable + domain.unavailable,
+  }), { total: 0, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 0, other: 0, unavailable: 0 });
   const hsdesIssues = Array.isArray(report?.hsdesIssues) ? report.hsdesIssues : [];
   const openHsdesIssues = hsdesIssues.filter((issue) => issue.status?.trim().toLowerCase() === "open");
   const hsdesIssuesByDomain = [...openHsdesIssues.reduce((groups, issue) => {
@@ -780,6 +786,24 @@ export default function WeeklyReportBuilder() {
           </div>
           <p className="mt-2 text-xs text-[#60788e]">Execution Attempted includes {report.latestRerunPendingRunning} PendingRunning/PendingGatekeepers reruns (index &gt; 0); those tests also appear in the current Not run count.</p>
           <div className="mt-5 rounded-md border border-[#d4e0eb] bg-[#f7f9fc] px-4 py-3 text-sm leading-relaxed text-[#253646] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(report.executionSummaryText?.trim() || DEFAULT_EXECUTION_SUMMARY_TEXT, executionSummaryValues(report)) }} />
+          {p1Snapshot && p1Totals && <section data-copy-section className="mt-6 border-t border-[#d4e0eb] pt-5" aria-labelledby="report-p1-status-heading">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div><h4 id="report-p1-status-heading" className="text-sm font-bold text-[#204e76]">DMR-AP2 A1 Tape-In VV Test Status</h4><p className="mt-1 text-xs text-[#60788e]">P1-tagged tests · AP2 A0 · latest saved execution snapshot</p></div>
+              <p className="text-xs tabular-nums text-[#60788e]">As of {timeLabel(p1Snapshot.statusCapturedAt)} IST</p>
+            </div>
+            {p1Snapshot.stale && <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">{p1Snapshot.warning || "Showing the last successful P1 snapshot."}</p>}
+            <div className="overflow-x-auto border border-[#b8cadb]">
+              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <thead className="bg-[#204e76] text-xs font-semibold text-white"><tr>{["Domain", "P1 total", "Passed", "Failed", "Blocked", "In progress", "Not run"].map((heading) => <th key={heading} scope="col" className="px-3 py-2.5">{heading}</th>)}</tr></thead>
+                <tbody className="divide-y divide-[#cfdae5]">
+                  {p1Snapshot.domains.map((domain) => <tr key={domain.domain} className="even:bg-[#edf3f9]"><th scope="row" className="px-3 py-2 font-semibold text-[#244c70]">{domain.domain === "Unmapped" ? domain.domain : formatValidationGroup(domain.domain)}</th><td className="px-3 py-2 tabular-nums">{domain.total}</td><td className="px-3 py-2 tabular-nums text-green-700">{domain.passed}</td><td className="px-3 py-2 tabular-nums text-red-700">{domain.failed}</td><td className="px-3 py-2 tabular-nums text-amber-700">{domain.blocked}</td><td className="px-3 py-2 tabular-nums">{domain.inProgress}</td><td className="px-3 py-2 tabular-nums">{domain.notRun}</td></tr>)}
+                  {!p1Snapshot.domains.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-[#647e94]">No P1-tagged tests found in this suite.</td></tr>}
+                </tbody>
+                <tfoot className="border-t-2 border-[#94aec6] bg-[#dce8f4] font-bold text-[#173f60]"><tr><th scope="row" className="px-3 py-2 text-left">Total</th>{[p1Totals.total, p1Totals.passed, p1Totals.failed, p1Totals.blocked, p1Totals.inProgress, p1Totals.notRun].map((value, index) => <td key={index} className="px-3 py-2 tabular-nums">{value}</td>)}</tr></tfoot>
+              </table>
+            </div>
+            {(p1Totals.other > 0 || p1Totals.unavailable > 0) && <p className="mt-2 text-xs text-[#60788e]">{[p1Totals.other > 0 ? `Other states: ${p1Totals.other}` : "", p1Totals.unavailable > 0 ? `Unavailable states: ${p1Totals.unavailable}` : ""].filter(Boolean).join(" · ")}</p>}
+          </section>}
           <h4 className="mt-5 text-sm font-bold text-[#204e76]">Links</h4>
           <ul className="mt-2 list-disc pl-5 text-sm">
             {reportLinks.map((link) => <li key={`${link.label}-${link.url}`}><a href={link.url} target="_blank" rel="noopener noreferrer" className="font-medium text-[#205d92] underline underline-offset-2 hover:text-[#123b60]">{link.label}</a></li>)}

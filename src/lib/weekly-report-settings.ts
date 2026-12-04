@@ -18,7 +18,7 @@ export type TeamPlatformCount = { team: string; x1: number; x4: number; extraCou
 export type WeeklyReportLink = { label: string; url: string };
 export type CustomReportTable = { id: string; title: string; columns: string[]; rows: string[][]; enabled?: boolean };
 export type WeeklyReportSettings = { bkc: string; suites: string[]; executionSummaryText: string; emailSubjectTemplate?: string; cpuAllocationPresent?: boolean; cpuAllocationEnabled: boolean; teamPlatformCounts: TeamPlatformCount[]; cpuColumns: string[]; cpuBaseLabels: CpuBaseLabels; cpuBreakdownTitle: string; hsdesLink: string; links: WeeklyReportLink[]; customTables: CustomReportTable[] };
-type WeeklyReportCycleSettings = Pick<WeeklyReportSettings, "suites" | "executionSummaryText" | "emailSubjectTemplate" | "cpuAllocationPresent" | "cpuAllocationEnabled" | "teamPlatformCounts" | "cpuColumns" | "cpuBaseLabels" | "cpuBreakdownTitle" | "customTables">;
+type WeeklyReportCycleSettings = Pick<WeeklyReportSettings, "bkc" | "suites" | "executionSummaryText" | "emailSubjectTemplate" | "cpuAllocationPresent" | "cpuAllocationEnabled" | "teamPlatformCounts" | "cpuColumns" | "cpuBaseLabels" | "cpuBreakdownTitle" | "customTables">;
 export const DEFAULT_TEAM_PLATFORM_COUNTS: TeamPlatformCount[] = [
   { team: "PV.BKC", x1: 6, x4: 2 },
   { team: "DM", x1: 2, x4: 0 },
@@ -57,7 +57,7 @@ function isReportCycleId(value: string) {
 export function normalizeWeeklyReportBkc(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const bkc = value.trim();
-  return /^BKC#(?:\d+|WW\d+)$/i.test(bkc) ? bkc : null;
+  return bkc && bkc.length <= 120 && !/[\x00-\x1f\x7f]/.test(bkc) ? bkc : null;
 }
 
 export function normalizeCpuBreakdownTitle(value: unknown): string | null {
@@ -221,6 +221,7 @@ function normalizeCycleSettings(value: unknown, fallback: WeeklyReportSettings):
     ? saved.cpuAllocationPresent
     : Array.isArray(saved.teamPlatformCounts) || fallback.cpuAllocationPresent !== false;
   return {
+    bkc: normalizeWeeklyReportBkc(saved.bkc) ?? fallback.bkc,
     suites: normalizeWeeklyReportSuites(saved.suites) ?? fallback.suites,
     executionSummaryText: normalizeExecutionSummaryText(saved.executionSummaryText) || fallback.executionSummaryText,
     emailSubjectTemplate: normalizeWeeklyReportEmailSubject(saved.emailSubjectTemplate) ?? fallback.emailSubjectTemplate,
@@ -300,8 +301,8 @@ export function transferWeeklyReportTable(source: WeeklyReportSettings, target: 
 }
 
 function cycleContent(settings: WeeklyReportSettings): WeeklyReportCycleSettings {
-  const { suites, executionSummaryText, emailSubjectTemplate, cpuAllocationPresent, cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables } = settings;
-  return { suites, executionSummaryText, emailSubjectTemplate, cpuAllocationPresent, cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables };
+  const { bkc, suites, executionSummaryText, emailSubjectTemplate, cpuAllocationPresent, cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables } = settings;
+  return { bkc, suites, executionSummaryText, emailSubjectTemplate, cpuAllocationPresent, cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables };
 }
 
 export async function moveWeeklyReportTable(sourceCycleId: string, targetCycleId: string, tableId: string | null): Promise<WeeklyReportSettings> {
@@ -333,7 +334,7 @@ export async function saveWeeklyReportSettings(bkcValue: unknown, countsValue: u
     ? (await getWeeklyReportSettings(cycleId)).customTables
     : normalizeCustomReportTables(customTablesValue);
   const emailSubjectTemplate = emailSubjectValue === undefined ? undefined : normalizeWeeklyReportEmailSubject(emailSubjectValue);
-  if (!bkc) throw new TypeError("Enter a BKC value such as BKC#40 or BKC#WW41.");
+  if (!bkc) throw new TypeError("Enter a BKC value of up to 120 characters on one line.");
   if (!suites) throw new TypeError("Enter one to 20 unique NGAi suite names, each up to 512 characters.");
   if (executionSummaryText === null) throw new TypeError("Execution summary text must be 10,000 characters or fewer.");
   if (cpuAllocationEnabled === null) throw new TypeError("Choose whether the main allocation table is enabled.");
@@ -351,12 +352,12 @@ export async function saveWeeklyReportSettings(bkcValue: unknown, countsValue: u
   return serializeSettingsWrite(async () => {
     await mkdir(config.dataDir, { recursive: true });
     const shared = await readLegacyWeeklyReportSettings();
-    const sharedSettings = { ...shared, bkc, hsdesLink, links };
+    const sharedSettings = { ...shared, hsdesLink, links };
     await writeFile(settingsPath, JSON.stringify(sharedSettings, null, 2), { encoding: "utf8", mode: 0o600 });
     const cycleSettings = await readCycleSettingsMap();
     const existing = cycleSettings[cycleId];
     const existingSubject = existing && typeof existing === "object" ? normalizeWeeklyReportEmailSubject((existing as Record<string, unknown>).emailSubjectTemplate) : null;
-    cycleSettings[cycleId] = { suites, executionSummaryText: executionSummaryText || DEFAULT_EXECUTION_SUMMARY_TEXT, emailSubjectTemplate: emailSubjectTemplate ?? existingSubject ?? undefined, cpuAllocationPresent: cpuAllocationPresentValue, cpuAllocationEnabled: cpuAllocationPresentValue && cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables } satisfies WeeklyReportCycleSettings;
+    cycleSettings[cycleId] = { bkc, suites, executionSummaryText: executionSummaryText || DEFAULT_EXECUTION_SUMMARY_TEXT, emailSubjectTemplate: emailSubjectTemplate ?? existingSubject ?? undefined, cpuAllocationPresent: cpuAllocationPresentValue, cpuAllocationEnabled: cpuAllocationPresentValue && cpuAllocationEnabled, teamPlatformCounts, cpuColumns, cpuBaseLabels, cpuBreakdownTitle, customTables } satisfies WeeklyReportCycleSettings;
     await writeCycleSettingsMap(cycleSettings);
     return getWeeklyReportSettings(cycleId);
   });
@@ -388,7 +389,11 @@ export function normalizeWeeklyReportSuites(value: unknown): string[] | null {
 
 export function normalizeExecutionSummaryText(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 10_000 || value.includes("\0")) return null;
-  return value.trim();
+  return value.trim().replace(
+    /(A total of\s+)(\*\*)?(\d[\d,]*)(\*\*)?(\s+tests have been added for execution\.)/gi,
+    (_match, prefix: string, opening: string | undefined, _count: string, closing: string | undefined, suffix: string) =>
+      `${prefix}${opening ?? ""}{{plannedCount}}${closing ?? ""}${suffix}`,
+  );
 }
 
 export function normalizeWeeklyReportEmailSubject(value: unknown): string | null {

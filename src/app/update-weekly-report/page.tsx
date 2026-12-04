@@ -289,7 +289,7 @@ export default function UpdateWeeklyReportPage() {
               {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name}</option>)}
             </select>
           </label>
-          <p className="max-w-3xl pb-2 text-xs leading-5 text-[var(--text-muted)]">Report Setup (BKC and HSDES source) and Report Links are shared. Suites, summary notes, allocation, and custom tables below belong to the selected cycle.</p>
+          <p className="max-w-3xl pb-2 text-xs leading-5 text-[var(--text-muted)]">The HSDES source and Report Links are shared. BKC, suites, summary notes, allocation, and custom tables belong to the selected cycle.</p>
         </div>
         {(moveStatus || error) && <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-red-600" : "text-[var(--text-muted)]"}`}>{error || moveStatus}</p>}
         <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -306,7 +306,7 @@ export default function UpdateWeeklyReportPage() {
               <input
                 id="weekly-report-bkc"
                 required
-                pattern="BKC#(WW)?[0-9]+"
+                maxLength={120}
                 value={bkc}
                 onChange={(event) => { setBkc(event.target.value); setSaved(false); }}
                 disabled={loading || saving}

@@ -743,6 +743,20 @@ assert.deepEqual(configurationSummary.byDomain[0].configurations, [
   { name: "Config A", tests: 2, passed: 1, failed: 1, blocked: 0, inProgress: 0, notRun: 0 },
   { name: "Config B", tests: 2, passed: 0, failed: 0, blocked: 1, inProgress: 0, notRun: 1 },
 ]);
+const configurationVariants = summarize([
+  { ...rows[0], id: "base", domain: "pv_reset", configName: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604", bucket: "Failed" },
+  { ...rows[0], id: "windows", domain: "pv_reset", configName: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604_WINDOWS", bucket: "Not Run" },
+  { ...rows[0], id: "variant", domain: "pv_reset", configName: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604_LINUX_EXTRA", bucket: "Passed" },
+  { ...rows[0], id: "other-config", domain: "pv_reset", configName: "16027608669-Oak_Stream_Platform_1_DMR-PD013-223_Windows", bucket: "Blocked" },
+  { ...rows[0], id: "other-domain", domain: "pv_memory", configName: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604_WINDOWS", bucket: "In Progress" },
+]);
+assert.deepEqual(configurationVariants.byDomain.find((domain) => domain.domain === "pv_reset").configurations, [
+  { name: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604", tests: 3, passed: 1, failed: 1, blocked: 0, inProgress: 0, notRun: 1 },
+  { name: "16027608669-Oak_Stream_Platform_1_DMR-PD013-223", tests: 1, passed: 0, failed: 0, blocked: 1, inProgress: 0, notRun: 0 },
+]);
+assert.deepEqual(configurationVariants.byDomain.find((domain) => domain.domain === "pv_memory").configurations, [
+  { name: "15017257063-Oak_Stream_Platform_1_DMR-PD023-604", tests: 1, passed: 0, failed: 0, blocked: 0, inProgress: 1, notRun: 0 },
+]);
 const normalizedConfigRun = normalizeRunRecord({
   testRunId: "config-run",
   state: "Failed",

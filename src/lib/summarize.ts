@@ -1,3 +1,4 @@
+import { baseExecutionConfigName } from "./execution-data-view";
 import { isCountedPendingRerunAttempt } from "./normalize";
 import type { StateBucket, Summary, TestRow } from "./types";
 
@@ -97,7 +98,7 @@ export function summarize(rows: TestRow[]): Summary {
       const ex = t.Passed + t.Failed + t.Blocked;
       const configurations = new Map<string, TestRow[]>();
       for (const row of list) {
-        const name = row.configName?.trim() || "Configuration unavailable";
+        const name = baseExecutionConfigName(row.configName?.trim() || "Configuration unavailable");
         const configRows = configurations.get(name);
         if (configRows) configRows.push(row);
         else configurations.set(name, [row]);

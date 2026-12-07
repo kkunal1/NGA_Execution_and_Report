@@ -19,7 +19,7 @@ export async function fetchP1TaggedTestLines(network?: NetworkOverride): Promise
     url.search = "";
     url.searchParams.set("$filter", `TestSuite/TestSuiteName eq '${P1_TARGET_SUITE.replace(/'/g, "''")}' and LatestTestLineTag/any(tag: tag/Tag eq 'P1')`);
     url.searchParams.set("$select", "TestLineId,GoStatus");
-    url.searchParams.set("$expand", "ValidationGroup($select=TestGroupName)");
+    url.searchParams.set("$expand", "ValidationGroup($select=TestGroupName),Config($select=ConfigName)");
     url.searchParams.set("$orderby", "TestLineId");
     url.searchParams.set("$top", String(PAGE_SIZE));
     url.searchParams.set("$count", "true");
@@ -44,7 +44,9 @@ export async function fetchP1TaggedTestLines(network?: NetworkOverride): Promise
       const group = record.validationGroup ?? record.ValidationGroup;
       const domain = group && typeof group === "object" ? (group as Record<string, unknown>).testGroupName ?? (group as Record<string, unknown>).TestGroupName : undefined;
       const goStatus = record.goStatus ?? record.GoStatus;
-      lines.push({ id: id.trim(), domain: typeof domain === "string" ? domain : "", goStatus: typeof goStatus === "string" ? goStatus : "" });
+      const config = record.config ?? record.Config;
+      const configName = config && typeof config === "object" ? (config as Record<string, unknown>).configName ?? (config as Record<string, unknown>).ConfigName : undefined;
+      lines.push({ id: id.trim(), domain: typeof domain === "string" ? domain : "", goStatus: typeof goStatus === "string" ? goStatus : "", configName: typeof configName === "string" ? configName : "" });
     }
     if (payload.value.length < PAGE_SIZE || (expectedTotal !== null && lines.length >= expectedTotal)) {
       if (expectedTotal !== null && lines.length !== expectedTotal) throw new Error("P1 tag lookup returned incomplete data.");

@@ -104,6 +104,8 @@ export default function SettingsPage() {
   const [refreshInterval, setRefreshInterval] = useState("60");
   const [refreshIntervalByCycle, setRefreshIntervalByCycle] = useState<Record<string, string>>({});
   const [autoRefreshByCycle, setAutoRefreshByCycle] = useState<Record<string, boolean>>({});
+  const [pauseOvernight, setPauseOvernight] = useState(true);
+  const [refreshClock, setRefreshClock] = useState(Date.now());
   const [refreshSaved, setRefreshSaved] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const [poolNames, setPoolNames] = useState("");
@@ -182,6 +184,11 @@ export default function SettingsPage() {
   const [menuOrderError, setMenuOrderError] = useState("");
 
   useEffect(() => {
+    const timer = window.setInterval(() => setRefreshClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     void fetch("/api/execution-tabs", { cache: "no-store" })
       .then(async (response) => {
@@ -255,11 +262,12 @@ export default function SettingsPage() {
       .catch((error: unknown) => setNgaiAuthError(error instanceof Error ? error.message : "Could not load NGA authentication settings."));
     void fetch("/api/settings/refresh", { cache: "no-store" })
       .then(async (response) => {
-        const data = (await response.json()) as { intervalSeconds?: number; intervalByCycle?: Record<string, number>; autoRefreshByCycle?: Record<string, boolean>; error?: string };
+        const data = (await response.json()) as { intervalSeconds?: number; intervalByCycle?: Record<string, number>; autoRefreshByCycle?: Record<string, boolean>; pauseOvernight?: boolean; error?: string };
         if (!response.ok) throw new Error(data.error || "Could not load refresh settings.");
         setRefreshInterval(String(data.intervalSeconds ?? 60));
         setRefreshIntervalByCycle(Object.fromEntries(Object.entries(data.intervalByCycle ?? {}).map(([id, value]) => [id, String(value)])));
         setAutoRefreshByCycle(data.autoRefreshByCycle ?? {});
+        setPauseOvernight(data.pauseOvernight ?? true);
       })
       .catch((error: unknown) => setRefreshError(error instanceof Error ? error.message : "Could not load refresh settings."));
     void fetch("/api/settings/pool-systems", { cache: "no-store" })
@@ -436,7 +444,7 @@ export default function SettingsPage() {
       const response = await fetch("/api/settings/refresh", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intervalSeconds, intervalByCycle, autoRefreshByCycle }),
+        body: JSON.stringify({ intervalSeconds, intervalByCycle, autoRefreshByCycle, pauseOvernight }),
       });
       const data = (await response.json()) as { error?: string; intervalByCycle?: Record<string, number>; autoRefreshByCycle?: Record<string, boolean> };
       if (!response.ok) throw new Error(data.error || "Could not save refresh settings.");
@@ -801,6 +809,11 @@ export default function SettingsPage() {
       <p className="mt-2 text-sm text-[var(--text-muted)]">
         Each selected cycle uses its own interval. The default below is used by new cycles and cycles without a custom interval. Uncheck a cycle or set its interval to 0 to stop its scheduled queries; manual Load NGAi data remains available. Set the default to 0 to pause all scheduled refreshes.
       </p>
+      <label className="mt-4 flex items-center gap-2 text-sm font-medium text-[var(--text)]">
+        <input type="checkbox" role="switch" checked={pauseOvernight} onChange={(event) => { setPauseOvernight(event.target.checked); setRefreshSaved(false); }} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+        Pause automatic refresh from 11:00 PM to 7:00 AM IST
+      </label>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">{pauseOvernight && (new Date(refreshClock + 330 * 60_000).getUTCHours() >= 23 || new Date(refreshClock + 330 * 60_000).getUTCHours() < 7) ? "When saved, automatic refresh is paused until 7:00 AM IST." : pauseOvernight ? "When saved, the overnight pause starts at 11:00 PM IST." : "When saved, overnight pause is off."} Manual refresh and daily report generation remain available.</p>
       <label className="mt-4 block max-w-xs text-sm font-medium text-[var(--text)]">
         Default interval for new/unconfigured cycles (seconds)
         <input

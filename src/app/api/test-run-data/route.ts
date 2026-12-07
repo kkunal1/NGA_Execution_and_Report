@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/auth";
 import { NGAiAuthError } from "@/lib/ngai-client";
 import { refreshNGAiData } from "@/lib/ngai-refresh-service";
+import { getRefreshSettings, isOvernightRefreshPause } from "@/lib/refresh-settings";
 import type { NetworkOverride } from "@/lib/proxy";
 
 export const runtime = "nodejs";
@@ -28,6 +29,9 @@ export async function POST(req: Request) {
     /* no body */
   }
   try {
+    if (automatic && (await getRefreshSettings()).pauseOvernight && isOvernightRefreshPause()) {
+      return NextResponse.json({ error: "Automatic refresh is paused until 7:00 AM IST." }, { status: 409 });
+    }
     const result = await refreshNGAiData(suiteName, {
       network,
       persist,

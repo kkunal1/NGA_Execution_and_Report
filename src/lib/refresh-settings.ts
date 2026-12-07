@@ -4,13 +4,18 @@ import { config } from "./config";
 import { normalizeSuiteNames } from "./normalize";
 import type { ExecutionProfile } from "./execution-suites";
 
-export type RefreshSettings = { intervalSeconds: number; intervalByCycle: Record<string, number>; suitesByProfile: Record<ExecutionProfile, string[]>; autoRefreshByCycle: Record<string, boolean> };
-type StoredRefreshSettings = { intervalSeconds?: unknown; intervalByCycle?: unknown; suitesByProfile?: unknown; autoRefreshByCycle?: unknown };
+export type RefreshSettings = { intervalSeconds: number; intervalByCycle: Record<string, number>; suitesByProfile: Record<ExecutionProfile, string[]>; autoRefreshByCycle: Record<string, boolean>; pauseOvernight: boolean };
+type StoredRefreshSettings = { intervalSeconds?: unknown; intervalByCycle?: unknown; suitesByProfile?: unknown; autoRefreshByCycle?: unknown; pauseOvernight?: unknown };
 
 const settingsPath = path.join(config.dataDir, "refresh-settings.json");
 const statusPath = path.join(config.dataDir, "refresh-status.json");
 export const DEFAULT_REFRESH_INTERVAL_SECONDS = 60;
 const EMPTY_SUITES_BY_PROFILE: Record<ExecutionProfile, string[]> = { b0: [], b2: [] };
+
+export function isOvernightRefreshPause(now = Date.now()): boolean {
+  const istHour = new Date(now + 330 * 60_000).getUTCHours();
+  return istHour >= 23 || istHour < 7;
+}
 
 function suitesForProfile(value: unknown, profile: ExecutionProfile) {
   if (!Array.isArray(value)) return [];
@@ -52,12 +57,18 @@ export function getAutoRefreshSuites(settings: RefreshSettings): string[] {
     .flatMap((profile) => settings.suitesByProfile[profile]));
 }
 
-export function getCycleRefreshSchedule(settings: RefreshSettings, status: RefreshStatus, cycleId: string): { intervalSeconds: number; nextRefreshAt: number | null } {
+export function getCycleRefreshSchedule(settings: RefreshSettings, status: RefreshStatus, cycleId: string, now = Date.now()): { intervalSeconds: number; nextRefreshAt: number | null } {
   const intervalSeconds = settings.intervalByCycle[cycleId] ?? settings.intervalSeconds;
   const enabled = settings.intervalSeconds > 0 && intervalSeconds > 0 && isCycleAutoRefreshEnabled(settings, cycleId);
+  let nextRefreshAt = enabled ? status.nextRefreshAtByCycle[cycleId] ?? status.nextRefreshAt : null;
+  if (nextRefreshAt !== null && settings.pauseOvernight && isOvernightRefreshPause(now)) {
+    const istNow = new Date(now + 330 * 60_000);
+    const morning = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() + (istNow.getUTCHours() >= 23 ? 1 : 0), 7) - 330 * 60_000;
+    nextRefreshAt = Math.max(nextRefreshAt, morning);
+  }
   return {
     intervalSeconds: enabled ? intervalSeconds : 0,
-    nextRefreshAt: enabled ? status.nextRefreshAtByCycle[cycleId] ?? status.nextRefreshAt : null,
+    nextRefreshAt,
   };
 }
 
@@ -97,20 +108,22 @@ export async function getRefreshSettings(): Promise<RefreshSettings> {
         b2: suitesForProfile(suitesByProfile.b2, "b2"),
       },
       autoRefreshByCycle: normalizeAutoRefreshByCycle(saved.autoRefreshByCycle),
+      pauseOvernight: typeof saved.pauseOvernight === "boolean" ? saved.pauseOvernight : true,
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return { intervalSeconds: DEFAULT_REFRESH_INTERVAL_SECONDS, intervalByCycle: {}, suitesByProfile: { ...EMPTY_SUITES_BY_PROFILE }, autoRefreshByCycle: {} };
+    return { intervalSeconds: DEFAULT_REFRESH_INTERVAL_SECONDS, intervalByCycle: {}, suitesByProfile: { ...EMPTY_SUITES_BY_PROFILE }, autoRefreshByCycle: {}, pauseOvernight: true };
   }
 }
 
-export async function saveRefreshSettings(settings: Pick<RefreshSettings, "intervalSeconds"> & { intervalByCycle?: unknown; autoRefreshByCycle?: unknown }): Promise<void> {
+export async function saveRefreshSettings(settings: Pick<RefreshSettings, "intervalSeconds"> & { intervalByCycle?: unknown; autoRefreshByCycle?: unknown; pauseOvernight?: boolean }): Promise<void> {
   const current = await getRefreshSettings();
   const next = {
     ...current,
     intervalSeconds: settings.intervalSeconds,
     ...(settings.intervalByCycle === undefined ? {} : { intervalByCycle: normalizeRefreshIntervals(settings.intervalByCycle) }),
     ...(settings.autoRefreshByCycle === undefined ? {} : { autoRefreshByCycle: normalizeAutoRefreshByCycle(settings.autoRefreshByCycle) }),
+    ...(settings.pauseOvernight === undefined ? {} : { pauseOvernight: settings.pauseOvernight }),
   };
   await mkdir(config.dataDir, { recursive: true });
   await writeFile(settingsPath, JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600 });

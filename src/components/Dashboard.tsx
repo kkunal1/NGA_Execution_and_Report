@@ -145,6 +145,7 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
   const [notRunTab, setNotRunTab] = useState<"not-run" | "yet-to-attempt">("not-run");
   const [notRunDomainFilter, setNotRunDomainFilter] = useState("");
   const [expandedDomain, setExpandedDomain] = useState<string | null>(null);
+  const [expandedP1Domain, setExpandedP1Domain] = useState<string | null>(null);
   const notRunDialogRef = useRef<HTMLDialogElement>(null);
   const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState(0);
   const [dashboardSettings, setDashboardSettings] = useState<{ showManualAborts: boolean; p1TableCycleId: string | null }>({ showManualAborts: false, p1TableCycleId: null });
@@ -995,7 +996,21 @@ export default function Dashboard({ profile, customTab }: { profile?: ExecutionP
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead className="bg-[var(--surface-alt)] text-xs font-semibold text-[var(--text-muted)]"><tr>{["Domain", "P1 total", "Passed", "Failed", "Blocked", "In progress", "Not run"].map((heading) => <th key={heading} scope="col" className="px-3 py-3">{heading}</th>)}</tr></thead>
                     <tbody>
-                      {p1Snapshot.domains.map((domain) => <tr key={domain.domain} className="border-t border-[var(--border)] even:bg-[var(--surface-alt)]"><th scope="row" className="px-3 py-2.5 font-medium text-[var(--text)]">{domain.domain === "Unmapped" ? domain.domain : formatValidationGroupName(domain.domain)}</th><td className="px-3 py-2.5 tabular-nums">{domain.total}</td><td className="px-3 py-2.5 tabular-nums text-green-600">{domain.passed}</td><td className="px-3 py-2.5 tabular-nums text-red-600">{domain.failed}</td><td className="px-3 py-2.5 tabular-nums text-amber-600">{domain.blocked}</td><td className="px-3 py-2.5 tabular-nums">{domain.inProgress}</td><td className="px-3 py-2.5 tabular-nums">{domain.notRun}</td></tr>)}
+                      {p1Snapshot.domains.map((domain) => {
+                        const expanded = expandedP1Domain === domain.domain;
+                        const domainName = domain.domain === "Unmapped" ? domain.domain : formatValidationGroupName(domain.domain);
+                        return <Fragment key={domain.domain}>
+                          <tr className="border-t border-[var(--border)] even:bg-[var(--surface-alt)]">
+                            <th scope="row" className="px-3 py-2.5 font-medium text-[var(--text)]"><button type="button" aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} ${domainName} configurations`} onClick={() => setExpandedP1Domain((current) => current === domain.domain ? null : domain.domain)} className="inline-flex items-center gap-1.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]"><ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />{domainName}</button></th>
+                            <td className="px-3 py-2.5 tabular-nums">{domain.total}</td><td className="px-3 py-2.5 tabular-nums text-green-600">{domain.passed}</td><td className="px-3 py-2.5 tabular-nums text-red-600">{domain.failed}</td><td className="px-3 py-2.5 tabular-nums text-amber-600">{domain.blocked}</td><td className="px-3 py-2.5 tabular-nums">{domain.inProgress}</td><td className="px-3 py-2.5 tabular-nums">{domain.notRun}</td>
+                          </tr>
+                          {expanded && <tr className="border-t border-[var(--border)] bg-[var(--surface-alt)]"><td colSpan={7} className="px-6 py-3">
+                            {!domain.configurations ? <p className="text-xs text-[var(--text-muted)]">Configuration details will appear after the next cycle refresh or manual Load NGAi data.</p>
+                              : !domain.configurations.length ? <p className="text-xs text-[var(--text-muted)]">No P1-tagged tests mapped to this domain.</p>
+                              : <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-xs"><thead className="text-[var(--text-muted)]"><tr>{["Configuration", "P1 total", "Passed", "Failed", "Blocked", "In progress", "Not run", "Other", "Unavailable"].map((heading) => <th key={heading} scope="col" className="px-3 py-2 font-medium">{heading}</th>)}</tr></thead><tbody>{domain.configurations.map((configuration) => <tr key={configuration.name} className="border-t border-[var(--border)]"><th scope="row" className="break-all px-3 py-2 font-medium text-[var(--text)]">{configuration.name}</th><td className="px-3 py-2 tabular-nums">{configuration.total}</td><td className="px-3 py-2 tabular-nums text-green-600">{configuration.passed}</td><td className="px-3 py-2 tabular-nums text-red-600">{configuration.failed}</td><td className="px-3 py-2 tabular-nums text-amber-600">{configuration.blocked}</td><td className="px-3 py-2 tabular-nums">{configuration.inProgress}</td><td className="px-3 py-2 tabular-nums">{configuration.notRun}</td><td className="px-3 py-2 tabular-nums">{configuration.other}</td><td className="px-3 py-2 tabular-nums">{configuration.unavailable}</td></tr>)}</tbody></table></div>}
+                          </td></tr>}
+                        </Fragment>;
+                      })}
                       {!p1Snapshot.domains.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-[var(--text-muted)]">No P1-tagged tests found in this suite.</td></tr>}
                     </tbody>
                     {p1Totals && <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-alt)] font-semibold text-[var(--text)]"><tr><th scope="row" className="px-3 py-3">Total</th>{[p1Totals.total, p1Totals.passed, p1Totals.failed, p1Totals.blocked, p1Totals.inProgress, p1Totals.notRun].map((value, index) => <td key={index} className="px-3 py-3 tabular-nums">{value}</td>)}</tr></tfoot>}

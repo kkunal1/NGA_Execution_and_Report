@@ -26,7 +26,8 @@ import { chooseExactIndex, scoped } from "../src/lib/selectors.ts";
 import { checkCondition, matchesExactly } from "../src/lib/verify.ts";
 import { decryptNgaiToken, encryptNgaiToken } from "../src/lib/ngai-token-crypto.ts";
 import { B0_SUITES, B2_SUITES, isSuiteSelectedForProfile } from "../src/lib/execution-suites.ts";
-import { getAutoRefreshSuites, getCycleRefreshSchedule, isCycleAutoRefreshEnabled, mergeRefreshSuites, normalizeAutoRefreshByCycle, validateRefreshInterval, validateRefreshIntervals } from "../src/lib/refresh-settings.ts";
+import { getAutoRefreshSuites, getCycleRefreshSchedule, isCycleAutoRefreshEnabled, isOvernightRefreshPause, mergeRefreshSuites, normalizeAutoRefreshByCycle, validateRefreshInterval, validateRefreshIntervals } from "../src/lib/refresh-settings.ts";
+import { runServerNGAiRefreshCheck } from "../src/lib/server-ngai-refresh-scheduler.ts";
 import { buildReportFilename } from "../src/lib/report-filename.ts";
 import { executionSummaryValues, renderExecutionSummaryHtml } from "../src/lib/execution-summary-format.ts";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT } from "../src/lib/weekly-report-defaults.ts";
@@ -123,7 +124,18 @@ const p1Lines = [
   { id: "duplicate", domain: "pv_memory", goStatus: "Go" },
   { id: "one", domain: "pv_memory", goStatus: "Go" },
 ];
-assert.deepEqual(summarizeP1Tests(p1Lines, p1Rows, "tag-time", "status-time").domains, [{ domain: "pv_memory", total: 5, passed: 1, failed: 0, blocked: 1, inProgress: 0, notRun: 1, other: 0, unavailable: 2 }]);
+assert.deepEqual(summarizeP1Tests(p1Lines, p1Rows, "tag-time", "status-time").domains, [{ domain: "pv_memory", total: 5, passed: 1, failed: 0, blocked: 1, inProgress: 0, notRun: 1, other: 0, unavailable: 2, configurations: [{ name: "Configuration unavailable", total: 5, passed: 1, failed: 0, blocked: 1, inProgress: 0, notRun: 1, other: 0, unavailable: 2 }] }]);
+const p1Configurations = summarizeP1Tests([
+  { ...p1Lines[0], configName: "150-Oak_Stream-PD023-604" },
+  { ...p1Lines[1], configName: "150-Oak_Stream-PD023-604_WINDOWS" },
+  { ...p1Lines[3], configName: "160-Oak_Stream-PD013-223_Windows" },
+  { ...p1Lines[2] },
+], p1Rows, "tag-time", "status-time").domains[0].configurations;
+assert.deepEqual(p1Configurations, [
+  { name: "150-Oak_Stream-PD023-604", total: 2, passed: 1, failed: 0, blocked: 1, inProgress: 0, notRun: 0, other: 0, unavailable: 0 },
+  { name: "160-Oak_Stream-PD013-223", total: 1, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 0, other: 0, unavailable: 1 },
+  { name: "Configuration unavailable", total: 1, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 1, other: 0, unavailable: 0 },
+]);
 assert.throws(() => summarizeP1Tests([...p1Lines, { id: "one", domain: "pv_reset", goStatus: "Go" }], p1Rows, "tag-time", "status-time"), /conflicting/);
 assert.equal(summarizeP1Tests([{ id: "two", domain: "pv_memory", goStatus: "" }], p1Rows, "tag-time", "status-time").domains[0].unavailable, 1, "PendingGatekeepers without GoStatus is not guessed");
 const p1WithEmptyDomain = summarizeP1Tests(p1Lines, [...p1Rows, { suite: P1_TARGET_SUITE, state: "Passed", domain: "pv_reset", raw: { testLineId: "non-p1" } }], "tag-time", "status-time");
@@ -141,6 +153,7 @@ try {
       if (url.pathname.endsWith("/TestLine")) {
         tagCalls++;
         assert.ok(url.searchParams.get("$filter").includes("LatestTestLineTag/any"));
+        assert.ok(url.searchParams.get("$expand").includes("Config($select=ConfigName)"));
         assert.equal(url.searchParams.get("$top"), "1000");
         if (failTags) { response.writeHead(503); response.end("{}"); return; }
         if (largeTags) {
@@ -149,7 +162,7 @@ try {
           response.end(JSON.stringify({ value: lines, "@odata.count": 1001 }));
           return;
         }
-        const lines = ["one", "two"].slice(0, tagCount).map((testLineId) => ({ testLineId, goStatus: "Go", validationGroup: { testGroupName: "pv_memory" } }));
+        const lines = ["one", "two"].slice(0, tagCount).map((testLineId) => ({ testLineId, goStatus: "Go", validationGroup: { testGroupName: "pv_memory" }, config: { configName: testLineId === "one" ? "Example-PD023-604" : "Example-PD023-604_WINDOWS" } }));
         response.end(JSON.stringify({ value: lines, "@odata.count": incompleteTags ? lines.length + 1 : lines.length }));
         return;
       }
@@ -183,6 +196,7 @@ try {
       const tagOnly = await refreshNGAiData([P1_TARGET_SUITE], options);
       assert.equal(tagOnly.changed, false, "unchanged run rows do not trigger extra aborted-test refresh");
       assert.equal(tagOnly.p1Snapshot.domains[0].total, 2);
+      assert.deepEqual(tagOnly.p1Snapshot.domains[0].configurations, [{ name: "Example-PD023-604", total: 2, passed: 1, failed: 1, blocked: 0, inProgress: 0, notRun: 0, other: 0, unavailable: 0 }]);
       assert.equal((await loadCustomExecutionTabSnapshot(tab.id)).run.p1Snapshot.domains[0].failed, 1, "tag-only changes update the saved snapshot");
       failTags = true;
       const failed = await refreshNGAiData([P1_TARGET_SUITE], options);
@@ -578,6 +592,49 @@ assert.deepEqual(getCycleRefreshSchedule(cycleSchedules, cycleRefreshStatus, "b2
 assert.deepEqual(getCycleRefreshSchedule(cycleSchedules, cycleRefreshStatus, "0123456789abcdef0123456789abcdef"), { intervalSeconds: 600, nextRefreshAt: 6000 }, "new cycles fall back to the default interval until configured");
 assert.deepEqual(getCycleRefreshSchedule({ ...cycleSchedules, intervalByCycle: { b0: 0 } }, cycleRefreshStatus, "b0"), { intervalSeconds: 0, nextRefreshAt: null });
 assert.deepEqual(getCycleRefreshSchedule({ ...cycleSchedules, autoRefreshByCycle: { b0: false } }, cycleRefreshStatus, "b0"), { intervalSeconds: 0, nextRefreshAt: null });
+assert.equal(isOvernightRefreshPause(Date.parse("2026-12-04T17:29:59.999Z")), false, "22:59:59 IST is outside the pause");
+assert.equal(isOvernightRefreshPause(Date.parse("2026-12-04T17:30:00Z")), true, "23:00 IST starts the pause");
+assert.equal(isOvernightRefreshPause(Date.parse("2026-12-05T01:29:59.999Z")), true, "06:59:59 IST is paused");
+assert.equal(isOvernightRefreshPause(Date.parse("2026-12-05T01:30:00Z")), false, "07:00 IST ends the pause");
+const overnightNow = Date.parse("2026-12-04T18:00:00Z");
+const overnightSettings = { ...cycleSchedules, pauseOvernight: true };
+assert.equal(getCycleRefreshSchedule(overnightSettings, cycleRefreshStatus, "b0", overnightNow).nextRefreshAt, Date.parse("2026-12-05T01:30:00Z"), "overdue refresh resumes at 07:00 IST");
+assert.equal(getCycleRefreshSchedule({ ...overnightSettings, pauseOvernight: false }, cycleRefreshStatus, "b0", overnightNow).nextRefreshAt, 72000, "disabling the pause preserves the scheduled deadline");
+assert.equal(getCycleRefreshSchedule(overnightSettings, { ...cycleRefreshStatus, nextRefreshAtByCycle: { b0: Date.parse("2026-12-05T03:00:00Z") } }, "b0", overnightNow).nextRefreshAt, Date.parse("2026-12-05T03:00:00Z"), "later deadlines are not moved earlier");
+let schedulerSettings = { ...overnightSettings, suitesByProfile: { b0: [B0_SUITES.P1], b2: [] } };
+const scheduledCalls = [];
+const schedulerDependencies = {
+  getRefreshSettings: async () => schedulerSettings,
+  getRefreshStatus: async () => cycleRefreshStatus,
+  listCustomExecutionTabs: async () => [],
+  refreshNGAiData: async (_suites, options) => { scheduledCalls.push(options.cycleId); return { rows: [] }; },
+  markRefreshCycleCompleted: async () => cycleRefreshStatus,
+};
+await runServerNGAiRefreshCheck(overnightNow, schedulerDependencies);
+assert.deepEqual(scheduledCalls, [], "overnight pause prevents scheduled NGAi queries");
+schedulerSettings = { ...schedulerSettings, pauseOvernight: false };
+await runServerNGAiRefreshCheck(overnightNow, schedulerDependencies);
+assert.deepEqual(scheduledCalls, ["b0"], "disabling the pause allows scheduled refresh overnight");
+schedulerSettings = { ...schedulerSettings, pauseOvernight: true };
+await runServerNGAiRefreshCheck(Date.parse("2026-12-05T01:30:00Z"), schedulerDependencies);
+assert.deepEqual(scheduledCalls, ["b0", "b0"], "scheduled refresh resumes at 07:00 IST");
+const overnightSettingsDir = await mkdtemp(path.join(tmpdir(), "nga-overnight-refresh-"));
+try {
+  execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { getRefreshSettings, saveRefreshSettings } from "./src/lib/refresh-settings.ts";
+    assert.equal((await getRefreshSettings()).pauseOvernight, true);
+    await saveRefreshSettings({ intervalSeconds: 600, intervalByCycle: { b0: 7200 }, pauseOvernight: false });
+    const saved = await getRefreshSettings();
+    assert.equal(saved.pauseOvernight, false);
+    assert.equal(saved.intervalSeconds, 600);
+    assert.equal(saved.intervalByCycle.b0, 7200);
+    await saveRefreshSettings({ intervalSeconds: 600 });
+    assert.equal((await getRefreshSettings()).pauseOvernight, false, "older clients preserve the toggle");
+  `], { env: { ...process.env, NGA_DATA_DIR: overnightSettingsDir }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+} finally {
+  await rm(overnightSettingsDir, { recursive: true, force: true });
+}
 const reportCycles = buildWeeklyReportCycles(
   { b0: [B0_SUITES.P1], b2: [B2_SUITES.P2] },
   [B0_SUITES.P1],

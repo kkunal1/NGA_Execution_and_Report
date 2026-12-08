@@ -540,6 +540,9 @@ assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryV
 assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryValues({ planned: 1870, latestPassed: 0, latestFailed: 0, latestRerunPendingRunning: 0, blockedLines: 0, latestNotRun: 1870, runningBkc: "BKC#50" })), /<strong>1,870<\/strong>/);
 assert.match(renderExecutionSummaryHtml("- **Passed** tests\n- *Failed* tests"), /<ul><li><strong><span style="color:#087a50">Passed<\/span><\/strong> tests<\/li><li><em><span style="color:#bb3846">Failed<\/span><\/em> tests<\/li><\/ul>/);
 assert.match(renderExecutionSummaryHtml("- Parent\n  - Child\n    - Grandchild\n- Sibling"), /<ul><li>Parent<ul style="list-style-type:circle"><li>Child<ul style="list-style-type:circle"><li>Grandchild<\/li><\/ul><\/li><\/ul><\/li><li>Sibling<\/li><\/ul>/);
+const spacedSummaryHtml = renderExecutionSummaryHtml("- First\n\n\n**TapeIn**\n- Second");
+assert.equal((spacedSummaryHtml.match(/data-summary-blank="true"/g) ?? []).length, 2, "each empty summary line remains visible");
+assert.match(spacedSummaryHtml, /<\/ul><p data-summary-blank="true"[^>]*><br><\/p><p data-summary-blank="true"[^>]*><br><\/p><p><strong>TapeIn<\/strong><\/p>/);
 assert.match(renderExecutionSummaryHtml("- Bullet", {}, { spaceAfterBullet: true }), /<li>&nbsp;Bullet<\/li>/, "email bullets include spacing after the marker");
 assert.match(renderExecutionSummaryHtml("<img src=x onerror=alert(1)>"), /&lt;img src=x onerror=alert\(1\)&gt;/, "summary formatter escapes HTML input");
 const summaryValues = executionSummaryValues({ planned: 100, latestPassed: 42, latestFailed: 25, latestRerunPendingRunning: 5, blockedLines: 3, latestNotRun: 25, latestYetToAttempt: 20, runningBkc: "BKC#WW46" });

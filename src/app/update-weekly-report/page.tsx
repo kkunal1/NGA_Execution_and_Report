@@ -63,7 +63,14 @@ function serializeSummaryInline(node: Node): string {
 }
 
 function serializeExecutionSummaryEditor(editor: HTMLElement) {
-  return Array.from(editor.childNodes).map(serializeSummaryInline).join("").replace(/\n{3,}/g, "\n\n").trim();
+  return Array.from(editor.childNodes).map((node) => {
+    if (node.nodeType === Node.ELEMENT_NODE && /^(P|DIV)$/.test((node as Element).tagName)) {
+      const element = node as Element;
+      if (element.getAttribute("data-summary-blank") === "true" || !element.textContent?.replace(/\u00a0/g, " ").trim()) return "";
+      return Array.from(element.childNodes).map(serializeSummaryInline).join("").replace(/\n$/, "");
+    }
+    return serializeSummaryInline(node);
+  }).join("\n").replace(/^\n+|\n+$/g, "");
 }
 
 export default function UpdateWeeklyReportPage() {

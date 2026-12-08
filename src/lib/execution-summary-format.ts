@@ -109,6 +109,7 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
     } else if (!line.trim()) {
       flushParagraph();
       flushBullets();
+      blocks.push('<p data-summary-blank="true" style="min-height:1em;margin:0"><br></p>');
     } else {
       flushBullets();
       paragraph.push(line);

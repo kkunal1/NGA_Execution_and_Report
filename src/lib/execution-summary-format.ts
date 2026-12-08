@@ -87,18 +87,23 @@ function renderInline(value: string, values: Record<string, string>, semanticCol
   return result;
 }
 
-export function renderExecutionSummaryHtml(value: string, values: Record<string, string> = {}, options: { spaceAfterBullet?: boolean; semanticColors?: boolean } = {}): string {
+export function renderExecutionSummaryHtml(value: string, values: Record<string, string> = {}, options: { spaceAfterBullet?: boolean; semanticColors?: boolean; emailStyles?: boolean } = {}): string {
   const blocks: string[] = [];
   let paragraph: string[] = [];
   type Bullet = { text: string; children: Bullet[] };
   let bullets: Bullet[] = [];
   let bulletPath: Bullet[] = [];
   const flushParagraph = () => {
-    if (paragraph.length) blocks.push(`<p>${paragraph.map((line) => renderInline(line, values, options.semanticColors !== false)).join("<br>")}</p>`);
+    if (paragraph.length) blocks.push(`<p${options.emailStyles ? ' style="margin:0;mso-margin-top-alt:0;mso-margin-bottom-alt:0"' : ""}>${paragraph.map((line) => renderInline(line, values, options.semanticColors !== false)).join("<br>")}</p>`);
     paragraph = [];
   };
   const flushBullets = () => {
-    const renderList = (items: Bullet[], depth: number): string => `<ul${depth ? ' style="list-style-type:circle"' : ""}>${items.map((item) => `<li>${options.spaceAfterBullet ? "&nbsp;" : ""}${renderInline(item.text, values, options.semanticColors !== false)}${item.children.length ? renderList(item.children, depth + 1) : ""}</li>`).join("")}</ul>`;
+    const renderList = (items: Bullet[], depth: number): string => {
+      const style = options.emailStyles
+        ? ` style="margin:0;padding-left:20px;mso-margin-top-alt:0;mso-margin-bottom-alt:0;${depth ? "list-style-type:circle;" : ""}"`
+        : depth ? ' style="list-style-type:circle"' : "";
+      return `<ul${style}>${items.map((item) => `<li>${options.spaceAfterBullet ? "&nbsp;" : ""}${renderInline(item.text, values, options.semanticColors !== false)}${item.children.length ? renderList(item.children, depth + 1) : ""}</li>`).join("")}</ul>`;
+    };
     if (bullets.length) blocks.push(renderList(bullets, 0));
     bullets = [];
     bulletPath = [];
@@ -118,7 +123,9 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
     } else if (!line.trim()) {
       flushParagraph();
       flushBullets();
-      blocks.push('<p data-summary-blank="true" style="min-height:1em;margin:0"><br></p>');
+      blocks.push(options.emailStyles
+        ? '<p data-summary-blank="true" style="margin:0;font-size:13px;line-height:20px;mso-line-height-rule:exactly;mso-margin-top-alt:0;mso-margin-bottom-alt:0">&nbsp;</p>'
+        : '<p data-summary-blank="true" style="min-height:1em;margin:0"><br></p>');
     } else {
       flushBullets();
       paragraph.push(line);

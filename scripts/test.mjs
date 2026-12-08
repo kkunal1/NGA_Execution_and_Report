@@ -29,7 +29,8 @@ import { B0_SUITES, B2_SUITES, isSuiteSelectedForProfile } from "../src/lib/exec
 import { getAutoRefreshSuites, getCycleRefreshSchedule, isCycleAutoRefreshEnabled, isOvernightRefreshPause, mergeRefreshSuites, normalizeAutoRefreshByCycle, validateRefreshInterval, validateRefreshIntervals } from "../src/lib/refresh-settings.ts";
 import { runServerNGAiRefreshCheck } from "../src/lib/server-ngai-refresh-scheduler.ts";
 import { buildReportFilename } from "../src/lib/report-filename.ts";
-import { executionSummaryValues, renderExecutionSummaryHtml } from "../src/lib/execution-summary-format.ts";
+import { applyExecutionSummaryKey, executionSummaryValues, renderExecutionSummaryHtml } from "../src/lib/execution-summary-format.ts";
+import { fetchCurrentP1Snapshot } from "../src/lib/weekly-report-service.ts";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT } from "../src/lib/weekly-report-defaults.ts";
 import { renderReportHtml } from "../src/lib/report-html.ts";
 import { getDailyReportLabel, getISTDayRange, getWorkWeeks } from "../src/lib/work-weeks.ts";
@@ -534,13 +535,39 @@ assert.equal(normalizeExecutionSummaryText("  **bold**  "), "**bold**");
 const dynamicPlannedSummary = normalizeExecutionSummaryText("- A total of **1856** tests have been added for execution.\n- Other count: 42");
 assert.equal(dynamicPlannedSummary, "- A total of **{{plannedCount}}** tests have been added for execution.\n- Other count: 42");
 assert.equal(normalizeExecutionSummaryText("A total of 1,856 tests have been added for execution."), "A total of {{plannedCount}} tests have been added for execution.");
+assert.equal(normalizeExecutionSummaryText("- 394 tests added for TapeIn."), "- {{tapeInTotalCount}} tests added for TapeIn.");
 assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryValues({ planned: 1856, latestPassed: 0, latestFailed: 0, latestRerunPendingRunning: 0, blockedLines: 0, latestNotRun: 1856, runningBkc: "BKC#50" })), /<strong>1,856<\/strong>/);
 assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryValues({ planned: 1870, latestPassed: 0, latestFailed: 0, latestRerunPendingRunning: 0, blockedLines: 0, latestNotRun: 1870, runningBkc: "BKC#50" })), /<strong>1,870<\/strong>/);
 assert.match(renderExecutionSummaryHtml("- **Passed** tests\n- *Failed* tests"), /<ul><li><strong><span style="color:#087a50">Passed<\/span><\/strong> tests<\/li><li><em><span style="color:#bb3846">Failed<\/span><\/em> tests<\/li><\/ul>/);
+assert.match(renderExecutionSummaryHtml("- Parent\n  - Child\n    - Grandchild\n- Sibling"), /<ul><li>Parent<ul style="list-style-type:circle"><li>Child<ul style="list-style-type:circle"><li>Grandchild<\/li><\/ul><\/li><\/ul><\/li><li>Sibling<\/li><\/ul>/);
+assert.deepEqual(applyExecutionSummaryKey("- Parent", 8, 8, "Enter"), { value: "- Parent\n- ", selectionStart: 11, selectionEnd: 11 });
+assert.deepEqual(applyExecutionSummaryKey("- Parent", 0, 0, "Enter"), { value: "- \n- Parent", selectionStart: 2, selectionEnd: 2 });
+assert.deepEqual(applyExecutionSummaryKey("- Child", 3, 3, "Tab"), { value: "  - Child", selectionStart: 5, selectionEnd: 5 });
+assert.deepEqual(applyExecutionSummaryKey("  - Child", 5, 5, "Tab", true), { value: "- Child", selectionStart: 3, selectionEnd: 3 });
 assert.match(renderExecutionSummaryHtml("- Bullet", {}, { spaceAfterBullet: true }), /<li>&nbsp;Bullet<\/li>/, "email bullets include spacing after the marker");
 assert.match(renderExecutionSummaryHtml("<img src=x onerror=alert(1)>"), /&lt;img src=x onerror=alert\(1\)&gt;/, "summary formatter escapes HTML input");
 const summaryValues = executionSummaryValues({ planned: 100, latestPassed: 42, latestFailed: 25, latestRerunPendingRunning: 5, blockedLines: 3, latestNotRun: 25, latestYetToAttempt: 20, runningBkc: "BKC#WW46" });
 assert.equal(summaryValues.attemptedPct, "72%");
+const fetchedTapeInSnapshot = await fetchCurrentP1Snapshot(
+  async () => [{ id: "p1-line-1", domain: "Accelerators", goStatus: "", configName: "Example" }],
+  async (suite) => {
+    assert.equal(suite, "Oak_Stream_Platform_1_DMR-Platform_Beta-PAIV-Platform-AP2_A0_VV_Tests_Cycle");
+    return { warnings: [], rows: [{ suite, state: "Passed", domain: "Accelerators", configName: "Example", raw: { testLineId: "p1-line-1" } }] };
+  },
+  new Date("2026-12-08T00:00:00.000Z"),
+);
+assert.equal(fetchedTapeInSnapshot.domains[0].total, 1, "report-time P1 snapshot uses fetched P1 tags and latest status rows");
+assert.equal(fetchedTapeInSnapshot.domains[0].passed, 1);
+const tapeInValues = executionSummaryValues({
+  planned: 100, latestPassed: 42, latestFailed: 25, latestRerunPendingRunning: 5, blockedLines: 3, latestNotRun: 25, runningBkc: "BKC#WW46",
+  p1Snapshot: { suite: "TapeIn", tagCapturedAt: "now", statusCapturedAt: "now", stale: false, domains: [{ domain: "Example", total: 394, passed: 228, failed: 42, blocked: 3, inProgress: 4, notRun: 117, other: 0, unavailable: 0 }] },
+});
+assert.equal(tapeInValues.tapeInTotalCount, "394");
+assert.equal(tapeInValues.tapeInPassedCount, "228");
+assert.equal(tapeInValues.tapeInFailedCount, "42");
+assert.equal(tapeInValues.tapeInBlockedCount, "3");
+assert.equal(tapeInValues.tapeInNotRunCount, "117");
+assert.equal(summaryValues.tapeInTotalCount, "N/A", "missing P1 snapshots do not appear as zero counts");
 const coloredSummaryHtml = renderExecutionSummaryHtml("{{attemptedPct}} passed {{passedPct}} failed {{failedPct}} blocked {{blockedPct}} on {{bkc}}", summaryValues);
 assert.match(coloredSummaryHtml, /<span style="color:#204e76">72%<\/span>/, "attempted percentage uses the report navy");
 assert.match(coloredSummaryHtml, /<span style="color:#087a50">passed<\/span>[\s\S]*?<span style="color:#087a50">42%<\/span>/, "passed text and percentage use green");

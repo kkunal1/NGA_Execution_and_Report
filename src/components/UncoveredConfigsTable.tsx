@@ -1,31 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UncoveredConfig } from "@/lib/pool-systems";
 import type { ConfigCoverageMapping } from "@/lib/config-coverage-settings";
 
 function MultiSelectFilter({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (selected: string[]) => void }) {
   const [query, setQuery] = useState("");
+  const detailsRef = useRef<HTMLDetailsElement>(null);
   const matchingOptions = options.filter((option) => option.toLowerCase().includes(query.trim().toLowerCase()));
+  const allMatchingSelected = matchingOptions.length > 0 && matchingOptions.every((option) => selected.includes(option));
+  const someMatchingSelected = matchingOptions.some((option) => selected.includes(option));
+  const closeDropdown = () => {
+    if (detailsRef.current) detailsRef.current.open = false;
+  };
+  const changeSelection = (next: string[]) => {
+    onChange(next);
+    closeDropdown();
+  };
+  const selectMatchingOptions = (checked: boolean) => {
+    const matching = new Set(matchingOptions);
+    changeSelection(checked
+      ? [...new Set([...selected, ...matchingOptions])]
+      : selected.filter((option) => !matching.has(option)));
+  };
 
   return (
-    <details className="relative w-full sm:w-64">
+    <details ref={detailsRef} className="relative w-full sm:w-64">
       <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate">{label}: {selected.length ? `${selected.length} selected` : "All"}</span>
         <span aria-hidden="true">&#9662;</span>
       </summary>
       <div className="absolute left-0 top-full z-20 mt-1 w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg sm:w-80">
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} className="h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-2 text-sm text-[var(--text)]" />
+        <label className="mt-2 flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-alt)]">
+          <input
+            type="checkbox"
+            checked={allMatchingSelected}
+            ref={(element) => { if (element) element.indeterminate = !allMatchingSelected && someMatchingSelected; }}
+            onChange={(event) => selectMatchingOptions(event.target.checked)}
+            disabled={matchingOptions.length === 0}
+            className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+          />
+          <span>Select All{query.trim() ? ` (${matchingOptions.length} matches)` : ` (${options.length})`}</span>
+        </label>
         <div className="mt-2 max-h-56 space-y-1 overflow-y-auto" role="group" aria-label={`${label} options`}>
           {matchingOptions.map((option) => (
             <label key={option} className="flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--surface-alt)]">
-              <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((value) => value !== option))} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <input type="checkbox" checked={selected.includes(option)} onChange={(event) => changeSelection(event.target.checked ? [...selected, option] : selected.filter((value) => value !== option))} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               <span className="min-w-0 break-words">{option}</span>
             </label>
           ))}
           {matchingOptions.length === 0 && <p className="py-2 text-sm text-[var(--text-muted)]">No matching options.</p>}
         </div>
-        <button type="button" onClick={() => onChange([])} disabled={selected.length === 0} className="mt-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">Clear selection</button>
+        <button type="button" onClick={() => changeSelection([])} disabled={selected.length === 0} className="mt-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">Clear selection</button>
       </div>
     </details>
   );

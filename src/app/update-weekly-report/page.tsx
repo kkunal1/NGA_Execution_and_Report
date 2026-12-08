@@ -6,7 +6,7 @@ import type { CpuBaseLabels, CustomReportTable, TeamPlatformCount, WeeklyReportL
 import { DEFAULT_CPU_ALLOCATION_TITLE, displayCpuAllocationTitle } from "@/lib/weekly-report-display";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT, DEFAULT_WEEKLY_REPORT_SUITES, EXECUTION_SUMMARY_PREVIEW_VALUES } from "@/lib/weekly-report-defaults";
 import type { WeeklyReportCycle } from "@/lib/weekly-report-cycles";
-import { renderExecutionSummaryHtml } from "@/lib/execution-summary-format";
+import { applyExecutionSummaryKey, renderExecutionSummaryHtml } from "@/lib/execution-summary-format";
 
 type EditableTeamPlatformCount = { id: string; team: string; x1: string; x4: string; extraCounts: string[] };
 type EditableCpuColumn = { id: string; label: string };
@@ -269,6 +269,17 @@ export default function UpdateWeeklyReportPage() {
     textarea.focus();
   };
 
+  const handleSummaryKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" && event.key !== "Tab") return;
+    const textarea = event.currentTarget;
+    const edit = applyExecutionSummaryKey(textarea.value, textarea.selectionStart, textarea.selectionEnd, event.key, event.shiftKey);
+    if (!edit) return;
+    event.preventDefault();
+    setExecutionSummaryText(edit.value);
+    setSaved(false);
+    requestAnimationFrame(() => textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd));
+  };
+
   return (
     <main className="mx-auto w-full max-w-7xl px-5 py-6">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
@@ -367,8 +378,8 @@ export default function UpdateWeeklyReportPage() {
               <button type="button" disabled={loading || saving} onClick={() => insertSummaryFormat("*")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onClick={insertSummaryBullet} aria-label="Add bullet" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
             </div>
-            <textarea id="execution-summary-text" ref={executionSummaryRef} rows={5} maxLength={10_000} value={executionSummaryText} onChange={(event) => { setExecutionSummaryText(event.target.value); setSaved(false); }} disabled={loading || saving} placeholder="Add summary notes…" className="w-full rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]" />
-            <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Available tokens: <code>{"{{attemptedPct}}"}</code>, <code>{"{{passedPct}}"}</code>, <code>{"{{failedPct}}"}</code>, <code>{"{{blockedPct}}"}</code>, <code>{"{{plannedCount}}"}</code>, <code>{"{{bkc}}"}</code> and their matching <code>Count</code> values.</p>
+            <textarea id="execution-summary-text" ref={executionSummaryRef} rows={5} maxLength={10_000} value={executionSummaryText} onChange={(event) => { setExecutionSummaryText(event.target.value); setSaved(false); }} onKeyDown={handleSummaryKeyDown} disabled={loading || saving} placeholder="Add summary notes…" className="w-full rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]" />
+            <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Available tokens: <code>{"{{attemptedPct}}"}</code>, <code>{"{{passedPct}}"}</code>, <code>{"{{failedPct}}"}</code>, <code>{"{{blockedPct}}"}</code>, <code>{"{{plannedCount}}"}</code>, <code>{"{{bkc}}"}</code>, and TapeIn counts <code>{"{{tapeInTotalCount}}"}</code>, <code>{"{{tapeInPassedCount}}"}</code>, <code>{"{{tapeInFailedCount}}"}</code>, <code>{"{{tapeInBlockedCount}}"}</code>, <code>{"{{tapeInNotRunCount}}"}</code>.</p>
             <div className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-3 text-sm leading-relaxed text-[var(--text)] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" aria-label="Execution summary preview" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(executionSummaryText, EXECUTION_SUMMARY_PREVIEW_VALUES) }} />
           </div>
         </section>

@@ -393,6 +393,10 @@ export function normalizeExecutionSummaryText(value: unknown): string | null {
     /(A total of\s+)(\*\*)?(\d[\d,]*)(\*\*)?(\s+tests have been added for execution\.)/gi,
     (_match, prefix: string, opening: string | undefined, _count: string, closing: string | undefined, suffix: string) =>
       `${prefix}${opening ?? ""}{{plannedCount}}${closing ?? ""}${suffix}`,
+  ).replace(
+    /(\*\*)?\d[\d,]*(\*\*)?(\s+tests?\s+(?:have\s+been\s+)?added\s+(?:for|to)\s+(?:the\s+)?Tape[\s-]*In\b)/gi,
+    (_match, opening: string | undefined, closing: string | undefined, suffix: string) =>
+      `${opening ?? ""}{{tapeInTotalCount}}${closing ?? ""}${suffix}`,
   );
 }
 

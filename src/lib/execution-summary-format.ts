@@ -47,41 +47,49 @@ export function executionSummaryValues(metrics: ExecutionSummaryMetrics): Record
   };
 }
 
-function renderInline(value: string, values: Record<string, string>) {
+function renderInline(value: string, values: Record<string, string>, semanticColors = true): string {
+  const colorPattern = /\{\{color:(#[0-9a-f]{6})\}\}([\s\S]*?)\{\{\/color\}\}/i;
+  if (colorPattern.test(value)) {
+    return value.replace(/\{\{color:(#[0-9a-f]{6})\}\}([\s\S]*?)\{\{\/color\}\}/gi, (_match, color: string, content: string) =>
+      `<span style="color:${color.toLowerCase()}">${renderInline(content, values, false)}</span>`,
+    );
+  }
+
   return escapeHtml(value)
     .replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (token, key: string) => {
       const resolved = values[key];
       if (resolved === undefined) return token;
-      const statusKey = key.replace(/^tapeIn/i, "");
-      const color = statusKey.startsWith("passed") ? "#087a50"
-        : statusKey.startsWith("failed") ? "#bb3846"
-          : statusKey.startsWith("blocked") ? "#aa5420"
-            : key.startsWith("attempted") ? "#204e76"
-              : statusKey.startsWith("notRun") || key.startsWith("yetToAttempt") ? "#9a6313"
-                : null;
+      const statusKey = key.replace(/^tapeIn/i, "").toLowerCase();
+      const color = !semanticColors ? null
+        : statusKey.startsWith("passed") ? "#087a50"
+          : statusKey.startsWith("failed") ? "#bb3846"
+            : statusKey.startsWith("blocked") ? "#aa5420"
+              : statusKey.startsWith("attempted") ? "#204e76"
+                : statusKey.startsWith("notrun") || statusKey.startsWith("yettoattempt") ? "#9a6313"
+                  : null;
       const safeValue = escapeHtml(resolved);
       return color ? `<span style="color:${color}">${safeValue}</span>` : safeValue;
     })
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
-    .replace(/\b(passed|failed|blocked)\b/gi, (word) => {
+    .replace(semanticColors ? /\b(passed|failed|blocked)\b/gi : /$^/, (word) => {
       const color = word.toLowerCase() === "passed" ? "#087a50" : word.toLowerCase() === "failed" ? "#bb3846" : "#aa5420";
       return `<span style="color:${color}">${word}</span>`;
     });
 }
 
-export function renderExecutionSummaryHtml(value: string, values: Record<string, string> = {}, options: { spaceAfterBullet?: boolean } = {}): string {
+export function renderExecutionSummaryHtml(value: string, values: Record<string, string> = {}, options: { spaceAfterBullet?: boolean; semanticColors?: boolean } = {}): string {
   const blocks: string[] = [];
   let paragraph: string[] = [];
   type Bullet = { text: string; children: Bullet[] };
   let bullets: Bullet[] = [];
   let bulletPath: Bullet[] = [];
   const flushParagraph = () => {
-    if (paragraph.length) blocks.push(`<p>${paragraph.map((line) => renderInline(line, values)).join("<br>")}</p>`);
+    if (paragraph.length) blocks.push(`<p>${paragraph.map((line) => renderInline(line, values, options.semanticColors !== false)).join("<br>")}</p>`);
     paragraph = [];
   };
   const flushBullets = () => {
-    const renderList = (items: Bullet[], depth: number): string => `<ul${depth ? ' style="list-style-type:circle"' : ""}>${items.map((item) => `<li>${options.spaceAfterBullet ? "&nbsp;" : ""}${renderInline(item.text, values)}${item.children.length ? renderList(item.children, depth + 1) : ""}</li>`).join("")}</ul>`;
+    const renderList = (items: Bullet[], depth: number): string => `<ul${depth ? ' style="list-style-type:circle"' : ""}>${items.map((item) => `<li>${options.spaceAfterBullet ? "&nbsp;" : ""}${renderInline(item.text, values, options.semanticColors !== false)}${item.children.length ? renderList(item.children, depth + 1) : ""}</li>`).join("")}</ul>`;
     if (bullets.length) blocks.push(renderList(bullets, 0));
     bullets = [];
     bulletPath = [];
@@ -109,52 +117,4 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
   flushParagraph();
   flushBullets();
   return blocks.join("");
-}
-
-export function applyExecutionSummaryKey(
-  value: string,
-  selectionStart: number,
-  selectionEnd: number,
-  key: "Enter" | "Tab",
-  shiftKey = false,
-): { value: string; selectionStart: number; selectionEnd: number } | null {
-  if (key === "Enter" && shiftKey) return null;
-  const lineStart = value.lastIndexOf("\n", Math.max(0, selectionStart - 1)) + 1;
-  const nextLineBreak = value.indexOf("\n", selectionStart);
-  const lineEnd = nextLineBreak < 0 ? value.length : nextLineBreak;
-  const line = value.slice(lineStart, lineEnd);
-
-  if (key === "Enter") {
-    const bullet = /^([ \t]*)([-*+])\s+(.*)$/.exec(line);
-    if (!bullet) return null;
-    const [, indent, marker, text] = bullet;
-    if (!text.trim()) {
-      const nextValue = `${value.slice(0, lineStart)}${indent}${value.slice(lineEnd)}`;
-      const cursor = lineStart + indent.length;
-      return { value: nextValue, selectionStart: cursor, selectionEnd: cursor };
-    }
-    const bulletPrefixLength = bullet[0].length - text.length;
-    if (selectionStart < lineStart + bulletPrefixLength) {
-      const insertion = `${indent}${marker} \n`;
-      const nextValue = `${value.slice(0, lineStart)}${insertion}${value.slice(lineStart)}`;
-      const cursor = lineStart + insertion.length - 1;
-      return { value: nextValue, selectionStart: cursor, selectionEnd: cursor };
-    }
-    const insertion = `\n${indent}${marker} `;
-    const nextValue = `${value.slice(0, selectionStart)}${insertion}${value.slice(selectionEnd)}`;
-    const cursor = selectionStart + insertion.length;
-    return { value: nextValue, selectionStart: cursor, selectionEnd: cursor };
-  }
-
-  if (shiftKey) {
-    const indentation = /^(?: {1,2}|\t)/.exec(line)?.[0];
-    if (!indentation) return null;
-    const nextValue = `${value.slice(0, lineStart)}${line.slice(indentation.length)}${value.slice(lineEnd)}`;
-    const cursor = Math.max(lineStart, selectionStart - indentation.length);
-    const end = Math.max(cursor, selectionEnd - indentation.length);
-    return { value: nextValue, selectionStart: cursor, selectionEnd: end };
-  }
-
-  const nextValue = `${value.slice(0, lineStart)}  ${value.slice(lineStart)}`;
-  return { value: nextValue, selectionStart: selectionStart + 2, selectionEnd: selectionEnd + 2 };
 }

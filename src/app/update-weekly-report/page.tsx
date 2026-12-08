@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRightLeft, Bold, Check, Grip, Italic, List, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Bold, Check, Grip, Italic, List, Palette, Pencil, Plus, Trash2 } from "lucide-react";
 import type { CpuBaseLabels, CustomReportTable, TeamPlatformCount, WeeklyReportLink } from "@/lib/weekly-report-settings";
 import { DEFAULT_CPU_ALLOCATION_TITLE, displayCpuAllocationTitle } from "@/lib/weekly-report-display";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT, DEFAULT_WEEKLY_REPORT_SUITES, EXECUTION_SUMMARY_PREVIEW_VALUES } from "@/lib/weekly-report-defaults";
 import type { WeeklyReportCycle } from "@/lib/weekly-report-cycles";
-import { applyExecutionSummaryKey, renderExecutionSummaryHtml } from "@/lib/execution-summary-format";
+import { renderExecutionSummaryHtml } from "@/lib/execution-summary-format";
 
 type EditableTeamPlatformCount = { id: string; team: string; x1: string; x4: string; extraCounts: string[] };
 type EditableCpuColumn = { id: string; label: string };
@@ -18,6 +18,54 @@ const createRowId = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
   : `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+function normalizeSummaryColor(value: string) {
+  const color = value.trim();
+  if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase();
+  if (/^#[\da-f]{3}$/i.test(color)) return `#${[...color.slice(1)].map((digit) => `${digit}${digit}`).join("")}`.toLowerCase();
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(color);
+  if (!rgb) return null;
+  const channels = rgb.slice(1).map(Number);
+  if (channels.some((channel) => channel > 255)) return null;
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function serializeSummaryList(list: Element, depth: number): string {
+  return Array.from(list.children)
+    .filter((child) => child.tagName.toLowerCase() === "li")
+    .map((item) => {
+      const inlineNodes = Array.from(item.childNodes).filter((child) =>
+        child.nodeType !== Node.ELEMENT_NODE || !["ul", "ol"].includes((child as Element).tagName.toLowerCase()),
+      );
+      const nestedLists = Array.from(item.children).filter((child) => ["ul", "ol"].includes(child.tagName.toLowerCase()));
+      const text = inlineNodes.map(serializeSummaryInline).join("").replace(/\n+$/, "").trim();
+      const nested = nestedLists.map((nestedList) => serializeSummaryList(nestedList, depth + 1)).join("\n");
+      return `${"  ".repeat(depth)}- ${text}${nested ? `\n${nested}` : ""}`;
+    })
+    .join("\n");
+}
+
+function serializeSummaryInline(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const element = node as Element;
+  const tag = element.tagName.toLowerCase();
+  if (tag === "br") return "\n";
+  if (tag === "ul" || tag === "ol") return serializeSummaryList(element, 0);
+  const content = Array.from(element.childNodes).map(serializeSummaryInline).join("");
+  if (tag === "strong" || tag === "b") return `**${content}**`;
+  if (tag === "em" || tag === "i") return `*${content}*`;
+  if (tag === "p" || tag === "div") return `${content}\n`;
+  if (tag === "span" || tag === "font") {
+    const color = normalizeSummaryColor(element.getAttribute("color") || (element as HTMLElement).style.color);
+    return color ? `{{color:${color}}}${content}{{/color}}` : content;
+  }
+  return content;
+}
+
+function serializeExecutionSummaryEditor(editor: HTMLElement) {
+  return Array.from(editor.childNodes).map(serializeSummaryInline).join("").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export default function UpdateWeeklyReportPage() {
   const [cycles, setCycles] = useState<WeeklyReportCycle[]>([]);
   const [selectedCycleId, setSelectedCycleId] = useState("b2");
@@ -28,10 +76,13 @@ export default function UpdateWeeklyReportPage() {
   const [cpuAllocationPresent, setCpuAllocationPresent] = useState(true);
   const [cpuAllocationEnabled, setCpuAllocationEnabled] = useState(true);
   const formRef = useRef<HTMLFormElement>(null);
-  const executionSummaryRef = useRef<HTMLTextAreaElement>(null);
+  const executionSummaryRef = useRef<HTMLDivElement>(null);
+  const summaryEditorValueRef = useRef<string | null>(null);
+  const summarySelectionRef = useRef<Range | null>(null);
   const summaryEditorContainerRef = useRef<HTMLDivElement>(null);
   const summaryResizeStartRef = useRef<SummaryResizeStart | null>(null);
   const [summaryEditorSize, setSummaryEditorSize] = useState<{ width: number; height: number } | null>(null);
+  const [summaryTextColor, setSummaryTextColor] = useState("#204e76");
   const [teamPlatformCounts, setTeamPlatformCounts] = useState<EditableTeamPlatformCount[]>([]);
   const [cpuColumns, setCpuColumns] = useState<EditableCpuColumn[]>([]);
   const [cpuBaseLabels, setCpuBaseLabels] = useState<CpuBaseLabels>({ team: "Team", x1: "X1", x4: "X4" });
@@ -48,6 +99,13 @@ export default function UpdateWeeklyReportPage() {
   const [moving, setMoving] = useState(false);
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const [moveStatus, setMoveStatus] = useState("");
+
+  useEffect(() => {
+    const editor = executionSummaryRef.current;
+    if (!editor || summaryEditorValueRef.current === executionSummaryText) return;
+    editor.innerHTML = renderExecutionSummaryHtml(executionSummaryText, {}, { semanticColors: false });
+    summaryEditorValueRef.current = executionSummaryText;
+  }, [executionSummaryText]);
 
   useEffect(() => {
     let cancelled = false;
@@ -249,39 +307,62 @@ export default function UpdateWeeklyReportPage() {
     setSaved(false);
   };
 
-  const insertSummaryFormat = (prefix: string, suffix = prefix) => {
-    const textarea = executionSummaryRef.current;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selected = textarea.value.slice(start, end) || "text";
-    const insertion = `${prefix}${selected}${suffix}`;
-    textarea.setRangeText(insertion, start, end, "select");
-    setExecutionSummaryText(textarea.value);
-    setSaved(false);
-    textarea.focus();
+  const rememberSummarySelection = () => {
+    const editor = executionSummaryRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (editor.contains(range.commonAncestorContainer)) summarySelectionRef.current = range.cloneRange();
   };
 
-  const insertSummaryBullet = () => {
-    const textarea = executionSummaryRef.current;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const lineStart = textarea.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-    textarea.setRangeText("- ", lineStart, lineStart, "end");
-    setExecutionSummaryText(textarea.value);
-    setSaved(false);
-    textarea.focus();
+  const restoreSummarySelection = () => {
+    const editor = executionSummaryRef.current;
+    const range = summarySelectionRef.current;
+    if (!editor || !range || !editor.contains(range.commonAncestorContainer)) return;
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
   };
 
-  const handleSummaryKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" && event.key !== "Tab") return;
-    const textarea = event.currentTarget;
-    const edit = applyExecutionSummaryKey(textarea.value, textarea.selectionStart, textarea.selectionEnd, event.key, event.shiftKey);
-    if (!edit) return;
+  const updateSummaryFromEditor = () => {
+    const editor = executionSummaryRef.current;
+    if (!editor) return;
+    const value = serializeExecutionSummaryEditor(editor);
+    summaryEditorValueRef.current = value;
+    setExecutionSummaryText(value);
+    setSaved(false);
+    rememberSummarySelection();
+  };
+
+  const runSummaryCommand = (command: string, value?: string) => {
+    const editor = executionSummaryRef.current;
+    if (!editor) return;
+    editor.focus();
+    restoreSummarySelection();
+    document.execCommand(command, false, value);
+    updateSummaryFromEditor();
+  };
+
+  const preserveSummarySelection = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    setExecutionSummaryText(edit.value);
-    setSaved(false);
-    requestAnimationFrame(() => textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd));
+    rememberSummarySelection();
+  };
+
+  const handleSummaryKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    event.preventDefault();
+    runSummaryCommand(event.shiftKey ? "outdent" : "indent");
+  };
+
+  const handleSummaryPaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+    updateSummaryFromEditor();
+  };
+
+  const handleSummaryColor = (color: string) => {
+    setSummaryTextColor(color);
+    runSummaryCommand("foreColor", color);
   };
 
   const resizeSummaryEditor = (width: number, height: number) => {
@@ -420,12 +501,17 @@ export default function UpdateWeeklyReportPage() {
             <label className="block text-sm font-semibold text-[var(--text)]" htmlFor="execution-summary-text">Execution summary notes</label>
             <p className="mt-1 text-xs text-[var(--text-muted)]">Edit the full summary text. Dynamic placeholders are replaced with each report&apos;s latest counts, percentages, and BKC.</p>
             <div className="mt-3 flex flex-wrap gap-1 rounded-t-md border border-[var(--border)] bg-[var(--surface-alt)] p-2">
-              <button type="button" disabled={loading || saving} onClick={() => insertSummaryFormat("**")} aria-label="Bold selected text" title="Bold" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Bold className="h-4 w-4" aria-hidden="true" /></button>
-              <button type="button" disabled={loading || saving} onClick={() => insertSummaryFormat("*")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
-              <button type="button" disabled={loading || saving} onClick={insertSummaryBullet} aria-label="Add bullet" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("bold")} aria-label="Bold selected text" title="Bold" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Bold className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("italic")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("insertUnorderedList")} aria-label="Toggle bullet list" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
+              <label title="Text color" className="group relative flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] focus-within:outline-2 focus-within:outline-[var(--accent)]">
+                <Palette className="h-4 w-4" aria-hidden="true" />
+                <span className="absolute bottom-1 left-2 right-2 h-1 rounded-full" style={{ backgroundColor: summaryTextColor }} />
+                <input type="color" aria-label="Text color" value={summaryTextColor} onPointerDown={rememberSummarySelection} onChange={(event) => handleSummaryColor(event.target.value)} disabled={loading || saving} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+              </label>
             </div>
             <div className="relative w-full">
-              <textarea id="execution-summary-text" ref={executionSummaryRef} rows={5} maxLength={10_000} value={executionSummaryText} onChange={(event) => { setExecutionSummaryText(event.target.value); setSaved(false); }} onKeyDown={handleSummaryKeyDown} disabled={loading || saving} placeholder="Add summary notes…" style={summaryEditorSize ? { width: summaryEditorSize.width, height: summaryEditorSize.height, maxWidth: "100%" } : { height: 160 }} className="w-full resize-none overflow-auto rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 pb-10 pr-10 text-sm text-[var(--text)]" />
+              <div id="execution-summary-text" ref={executionSummaryRef} contentEditable={!loading && !saving} suppressContentEditableWarning role="textbox" aria-label="Execution summary notes" aria-multiline="true" onInput={updateSummaryFromEditor} onKeyDown={handleSummaryKeyDown} onKeyUp={rememberSummarySelection} onMouseUp={rememberSummarySelection} onPaste={handleSummaryPaste} data-placeholder="Add summary notes…" style={summaryEditorSize ? { width: summaryEditorSize.width, height: summaryEditorSize.height, maxWidth: "100%" } : { height: 160 }} className="w-full overflow-auto rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 pb-10 pr-10 text-sm text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul_ul]:list-[circle] [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 empty:before:content-[attr(data-placeholder)] empty:before:text-[var(--text-muted)]" />
               <button type="button" aria-label="Resize execution summary editor" aria-controls="execution-summary-text" title="Drag to resize; use arrow keys for precise sizing" onPointerDown={startSummaryResize} onPointerMove={moveSummaryResize} onPointerUp={stopSummaryResize} onPointerCancel={stopSummaryResize} onLostPointerCapture={stopSummaryResize} onKeyDown={nudgeSummaryResize} disabled={loading || saving} className="absolute bottom-1 right-1 flex h-8 w-8 touch-none cursor-nwse-resize items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"><Grip className="h-4 w-4" aria-hidden="true" /></button>
             </div>
             <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Available tokens: <code>{"{{attemptedPct}}"}</code>, <code>{"{{passedPct}}"}</code>, <code>{"{{failedPct}}"}</code>, <code>{"{{blockedPct}}"}</code>, <code>{"{{plannedCount}}"}</code>, <code>{"{{bkc}}"}</code>, and TapeIn counts <code>{"{{tapeInTotalCount}}"}</code>, <code>{"{{tapeInPassedCount}}"}</code>, <code>{"{{tapeInFailedCount}}"}</code>, <code>{"{{tapeInBlockedCount}}"}</code>, <code>{"{{tapeInNotRunCount}}"}</code>.</p>

@@ -18,6 +18,15 @@ const createRowId = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
   : `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+const SUMMARY_TEXT_COLORS = [
+  { name: "Black", value: "#000000" }, { name: "Dark gray", value: "#595959" }, { name: "Gray", value: "#a5a5a5" }, { name: "White", value: "#ffffff" },
+  { name: "Dark red", value: "#9c0006" }, { name: "Red", value: "#c00000" }, { name: "Orange", value: "#c65911" }, { name: "Gold", value: "#bf9000" },
+  { name: "Dark green", value: "#006100" }, { name: "Green", value: "#00a050" }, { name: "Teal", value: "#008080" }, { name: "Dark blue", value: "#1f4e79" },
+  { name: "Blue", value: "#0070c0" }, { name: "Light blue", value: "#5b9bd5" }, { name: "Indigo", value: "#44546a" }, { name: "Purple", value: "#7030a0" },
+  { name: "Pink", value: "#c2185b" }, { name: "Light pink", value: "#f4b6c2" }, { name: "Light orange", value: "#f4b183" }, { name: "Yellow", value: "#ffd966" },
+  { name: "Light green", value: "#a9d18e" }, { name: "Light teal", value: "#76c7c0" }, { name: "Sky blue", value: "#9dc3e6" }, { name: "Lavender", value: "#b4a7d6" },
+];
+
 function normalizeSummaryColor(value: string) {
   const color = value.trim();
   if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase();
@@ -88,8 +97,10 @@ export default function UpdateWeeklyReportPage() {
   const summarySelectionRef = useRef<Range | null>(null);
   const summaryEditorContainerRef = useRef<HTMLDivElement>(null);
   const summaryResizeStartRef = useRef<SummaryResizeStart | null>(null);
+  const summaryColorPaletteRef = useRef<HTMLDivElement>(null);
   const [summaryEditorSize, setSummaryEditorSize] = useState<{ width: number; height: number } | null>(null);
   const [summaryTextColor, setSummaryTextColor] = useState("#204e76");
+  const [summaryColorPaletteOpen, setSummaryColorPaletteOpen] = useState(false);
   const [teamPlatformCounts, setTeamPlatformCounts] = useState<EditableTeamPlatformCount[]>([]);
   const [cpuColumns, setCpuColumns] = useState<EditableCpuColumn[]>([]);
   const [cpuBaseLabels, setCpuBaseLabels] = useState<CpuBaseLabels>({ team: "Team", x1: "X1", x4: "X4" });
@@ -106,6 +117,22 @@ export default function UpdateWeeklyReportPage() {
   const [moving, setMoving] = useState(false);
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const [moveStatus, setMoveStatus] = useState("");
+
+  useEffect(() => {
+    if (!summaryColorPaletteOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!summaryColorPaletteRef.current?.contains(event.target as Node)) setSummaryColorPaletteOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSummaryColorPaletteOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [summaryColorPaletteOpen]);
 
   useEffect(() => {
     const editor = executionSummaryRef.current;
@@ -369,6 +396,7 @@ export default function UpdateWeeklyReportPage() {
 
   const handleSummaryColor = (color: string) => {
     setSummaryTextColor(color);
+    setSummaryColorPaletteOpen(false);
     runSummaryCommand("foreColor", color);
   };
 
@@ -511,11 +539,15 @@ export default function UpdateWeeklyReportPage() {
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("bold")} aria-label="Bold selected text" title="Bold" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Bold className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("italic")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("insertUnorderedList")} aria-label="Toggle bullet list" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
-              <label title="Text color" className="group relative flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] focus-within:outline-2 focus-within:outline-[var(--accent)]">
-                <Palette className="h-4 w-4" aria-hidden="true" />
-                <span className="absolute bottom-1 left-2 right-2 h-1 rounded-full" style={{ backgroundColor: summaryTextColor }} />
-                <input type="color" aria-label="Text color" value={summaryTextColor} onPointerDown={rememberSummarySelection} onChange={(event) => handleSummaryColor(event.target.value)} disabled={loading || saving} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
-              </label>
+              <div ref={summaryColorPaletteRef} className="relative">
+                <button type="button" aria-label="Text color" aria-expanded={summaryColorPaletteOpen} aria-controls="summary-text-colors" title="Text color" onMouseDown={preserveSummarySelection} onClick={() => setSummaryColorPaletteOpen((open) => !open)} disabled={loading || saving} className="relative flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                  <Palette className="h-4 w-4" aria-hidden="true" />
+                  <span className="absolute bottom-1 left-2 right-2 h-1 rounded-full" style={{ backgroundColor: summaryTextColor }} />
+                </button>
+                {summaryColorPaletteOpen && <div id="summary-text-colors" role="group" aria-label="Text colors" className="absolute left-0 top-full z-30 mt-1 grid w-max grid-cols-8 gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg">
+                  {SUMMARY_TEXT_COLORS.map((color) => <button key={color.value} type="button" aria-label={color.name} title={color.name} aria-pressed={summaryTextColor === color.value} onMouseDown={(event) => event.preventDefault()} onClick={() => handleSummaryColor(color.value)} className="h-6 w-6 rounded-sm border border-black/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]" style={{ backgroundColor: color.value }} />)}
+                </div>}
+              </div>
             </div>
             <div className="relative w-full">
               <div id="execution-summary-text" ref={executionSummaryRef} contentEditable={!loading && !saving} suppressContentEditableWarning role="textbox" aria-label="Execution summary notes" aria-multiline="true" onInput={updateSummaryFromEditor} onKeyDown={handleSummaryKeyDown} onKeyUp={rememberSummarySelection} onMouseUp={rememberSummarySelection} onPaste={handleSummaryPaste} data-placeholder="Add summary notes…" style={summaryEditorSize ? { width: summaryEditorSize.width, height: summaryEditorSize.height, maxWidth: "100%" } : { height: 160 }} className="w-full overflow-auto rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 pb-10 pr-10 text-sm text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul_ul]:list-[circle] [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 empty:before:content-[attr(data-placeholder)] empty:before:text-[var(--text-muted)]" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRightLeft, Bold, Check, Italic, List, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Bold, Check, Grip, Italic, List, Pencil, Plus, Trash2 } from "lucide-react";
 import type { CpuBaseLabels, CustomReportTable, TeamPlatformCount, WeeklyReportLink } from "@/lib/weekly-report-settings";
 import { DEFAULT_CPU_ALLOCATION_TITLE, displayCpuAllocationTitle } from "@/lib/weekly-report-display";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT, DEFAULT_WEEKLY_REPORT_SUITES, EXECUTION_SUMMARY_PREVIEW_VALUES } from "@/lib/weekly-report-defaults";
@@ -12,6 +12,7 @@ type EditableTeamPlatformCount = { id: string; team: string; x1: string; x4: str
 type EditableCpuColumn = { id: string; label: string };
 type EditableWeeklyReportLink = { id: string; label: string; url: string };
 type EditableSuite = { id: string; suiteName: string };
+type SummaryResizeStart = { pointerId: number; x: number; y: number; width: number; height: number };
 
 const createRowId = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
@@ -28,6 +29,9 @@ export default function UpdateWeeklyReportPage() {
   const [cpuAllocationEnabled, setCpuAllocationEnabled] = useState(true);
   const formRef = useRef<HTMLFormElement>(null);
   const executionSummaryRef = useRef<HTMLTextAreaElement>(null);
+  const summaryEditorContainerRef = useRef<HTMLDivElement>(null);
+  const summaryResizeStartRef = useRef<SummaryResizeStart | null>(null);
+  const [summaryEditorSize, setSummaryEditorSize] = useState<{ width: number; height: number } | null>(null);
   const [teamPlatformCounts, setTeamPlatformCounts] = useState<EditableTeamPlatformCount[]>([]);
   const [cpuColumns, setCpuColumns] = useState<EditableCpuColumn[]>([]);
   const [cpuBaseLabels, setCpuBaseLabels] = useState<CpuBaseLabels>({ team: "Team", x1: "X1", x4: "X4" });
@@ -280,6 +284,48 @@ export default function UpdateWeeklyReportPage() {
     requestAnimationFrame(() => textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd));
   };
 
+  const resizeSummaryEditor = (width: number, height: number) => {
+    const container = summaryEditorContainerRef.current;
+    if (!container) return;
+    setSummaryEditorSize({
+      width: Math.min(container.clientWidth, Math.max(320, width)),
+      height: Math.min(window.innerHeight - 80, Math.max(120, height)),
+    });
+  };
+
+  const startSummaryResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const textarea = executionSummaryRef.current;
+    if (!textarea || loading || saving) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = textarea.getBoundingClientRect();
+    summaryResizeStartRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
+  };
+
+  const moveSummaryResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const start = summaryResizeStartRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    resizeSummaryEditor(start.width + event.clientX - start.x, start.height + event.clientY - start.y);
+  };
+
+  const stopSummaryResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (summaryResizeStartRef.current?.pointerId !== event.pointerId) return;
+    summaryResizeStartRef.current = null;
+  };
+
+  const nudgeSummaryResize = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const textarea = executionSummaryRef.current;
+    if (!textarea) return;
+    const rect = textarea.getBoundingClientRect();
+    const step = event.shiftKey ? 48 : 16;
+    resizeSummaryEditor(
+      rect.width + (event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0),
+      rect.height + (event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0),
+    );
+  };
+
   return (
     <main className="mx-auto w-full max-w-7xl px-5 py-6">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
@@ -370,7 +416,7 @@ export default function UpdateWeeklyReportPage() {
             <h2 id="execution-summary-section-heading" className="text-base font-semibold text-[var(--text)]">Execution Summary Section</h2>
             <p className="mt-1 text-sm text-[var(--text-muted)]">Add optional formatted notes to appear with the generated execution metrics.</p>
           </div>
-          <div className="max-w-4xl">
+          <div ref={summaryEditorContainerRef} className="w-full">
             <label className="block text-sm font-semibold text-[var(--text)]" htmlFor="execution-summary-text">Execution summary notes</label>
             <p className="mt-1 text-xs text-[var(--text-muted)]">Edit the full summary text. Dynamic placeholders are replaced with each report&apos;s latest counts, percentages, and BKC.</p>
             <div className="mt-3 flex flex-wrap gap-1 rounded-t-md border border-[var(--border)] bg-[var(--surface-alt)] p-2">
@@ -378,7 +424,10 @@ export default function UpdateWeeklyReportPage() {
               <button type="button" disabled={loading || saving} onClick={() => insertSummaryFormat("*")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onClick={insertSummaryBullet} aria-label="Add bullet" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
             </div>
-            <textarea id="execution-summary-text" ref={executionSummaryRef} rows={5} maxLength={10_000} value={executionSummaryText} onChange={(event) => { setExecutionSummaryText(event.target.value); setSaved(false); }} onKeyDown={handleSummaryKeyDown} disabled={loading || saving} placeholder="Add summary notes…" className="w-full rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]" />
+            <div className="relative w-full">
+              <textarea id="execution-summary-text" ref={executionSummaryRef} rows={5} maxLength={10_000} value={executionSummaryText} onChange={(event) => { setExecutionSummaryText(event.target.value); setSaved(false); }} onKeyDown={handleSummaryKeyDown} disabled={loading || saving} placeholder="Add summary notes…" style={summaryEditorSize ? { width: summaryEditorSize.width, height: summaryEditorSize.height, maxWidth: "100%" } : { height: 160 }} className="w-full resize-none overflow-auto rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 pb-10 pr-10 text-sm text-[var(--text)]" />
+              <button type="button" aria-label="Resize execution summary editor" aria-controls="execution-summary-text" title="Drag to resize; use arrow keys for precise sizing" onPointerDown={startSummaryResize} onPointerMove={moveSummaryResize} onPointerUp={stopSummaryResize} onPointerCancel={stopSummaryResize} onLostPointerCapture={stopSummaryResize} onKeyDown={nudgeSummaryResize} disabled={loading || saving} className="absolute bottom-1 right-1 flex h-8 w-8 touch-none cursor-nwse-resize items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"><Grip className="h-4 w-4" aria-hidden="true" /></button>
+            </div>
             <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Available tokens: <code>{"{{attemptedPct}}"}</code>, <code>{"{{passedPct}}"}</code>, <code>{"{{failedPct}}"}</code>, <code>{"{{blockedPct}}"}</code>, <code>{"{{plannedCount}}"}</code>, <code>{"{{bkc}}"}</code>, and TapeIn counts <code>{"{{tapeInTotalCount}}"}</code>, <code>{"{{tapeInPassedCount}}"}</code>, <code>{"{{tapeInFailedCount}}"}</code>, <code>{"{{tapeInBlockedCount}}"}</code>, <code>{"{{tapeInNotRunCount}}"}</code>.</p>
             <div className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-3 text-sm leading-relaxed text-[var(--text)] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" aria-label="Execution summary preview" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(executionSummaryText, EXECUTION_SUMMARY_PREVIEW_VALUES) }} />
           </div>

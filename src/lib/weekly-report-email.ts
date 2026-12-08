@@ -254,7 +254,8 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
     /<p style="margin:0 0 10px;color:#60788e;font-size:11px">P1-tagged tests[^<]*<\/p>/,
     '<p style="margin:0 0 10px;color:#60788e;font-size:11px">P1-tagged tests</p>',
   );
-  const executionSummary = `${executionSummaryHeading}${executionMetricsTable}${executionSummaryNotes}${linksSection}${emailP1StatusTable}`;
+  const linksToP1Spacer = emailP1StatusTable ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="20" style="height:20px;line-height:20px;font-size:0">&nbsp;</td></tr></table>' : "";
+  const executionSummary = `${executionSummaryHeading}${executionMetricsTable}${executionSummaryNotes}${linksSection}${linksToP1Spacer}${emailP1StatusTable}`;
   const oldCpuHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">CPU Breakdown</h2>`;
   const cpuHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">${escapeHtml(displayCpuAllocationTitle(report.cpuBreakdownTitle))}</h2>`;
   const hsdHeading = `<h2 style="margin:26px 0 8px;border-bottom:2px solid #d7e3ee;padding-bottom:7px;color:#204e76;font-size:17px">HSDs with 5 or More Failed Runs</h2>`;

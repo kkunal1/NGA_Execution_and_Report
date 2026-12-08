@@ -1022,6 +1022,10 @@ const p1HeadingPosition = p1EmailHtml.indexOf("DMR-AP2 A1 Tape-In VV Test Status
 const emailLinksPosition = p1EmailHtml.indexOf(">Links</h2>");
 assert.ok(emailLinksPosition > p1EmailHtml.indexOf("Execution Summary") && emailLinksPosition < p1HeadingPosition, "Links render between Execution Summary and the P1 table");
 assert.ok(p1EmailHtml.includes('href="https://example.com/dashboard"') && p1EmailHtml.includes("PV VV Execution Summary Dashboard"), "report links are present in the email body and HTML attachment when CPU allocation is disabled");
+const linksToP1Spacer = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="20" style="height:20px;line-height:20px;font-size:0">&nbsp;</td></tr></table>';
+const linksToP1SpacerPosition = p1EmailHtml.indexOf(linksToP1Spacer);
+assert.ok(linksToP1SpacerPosition > p1EmailHtml.indexOf("PV VV Execution Summary Dashboard") && linksToP1SpacerPosition < p1HeadingPosition, "Outlook-compatible spacer separates Links from the P1 table");
+assert.ok(!renderWeeklyReportEmailHtml(weeklyReport).includes(linksToP1Spacer), "no P1 spacer is added when the table is absent");
 assert.ok(p1EmailHtml.includes("P1-tagged tests</p>") && p1EmailHtml.includes("Accelerators"), "P1 table includes the short label and domain");
 assert.ok(!p1EmailHtml.includes("latest saved execution snapshot") && !p1EmailHtml.includes("as of 2026-12-03T01:01:00.000Z"), "email and HTML omit the P1 snapshot source and timestamp subtitle");
 assert.ok(!renderWeeklyReportEmailHtml(weeklyReport).includes("DMR-AP2 A1 Tape-In VV Test Status"), "P1 table is omitted from reports without the target snapshot");

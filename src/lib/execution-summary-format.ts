@@ -4,6 +4,65 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 }
 
+function normalizeSummaryColor(value: string) {
+  const color = value.trim();
+  if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase();
+  if (/^#[\da-f]{3}$/i.test(color)) return `#${[...color.slice(1)].map((digit) => `${digit}${digit}`).join("")}`.toLowerCase();
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(color);
+  if (!rgb) return null;
+  const channels = rgb.slice(1).map(Number);
+  if (channels.some((channel) => channel > 255)) return null;
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function serializeSummaryList(list: Element, depth: number): string {
+  const lines: string[] = [];
+  for (const item of Array.from(list.children)) {
+    const tag = item.tagName.toLowerCase();
+    if (tag === "ul" || tag === "ol") {
+      lines.push(serializeSummaryList(item, lines.length ? depth + 1 : depth));
+    } else if (tag === "li") {
+      const inlineNodes = Array.from(item.childNodes).filter((child) =>
+        child.nodeType !== 1 || !["ul", "ol"].includes((child as Element).tagName.toLowerCase()),
+      );
+      const nestedLists = Array.from(item.children).filter((child) => ["ul", "ol"].includes(child.tagName.toLowerCase()));
+      const text = inlineNodes.map(serializeSummaryInline).join("").replace(/\n+$/, "").trim();
+      const nested = nestedLists.map((nestedList) => serializeSummaryList(nestedList, depth + 1)).join("\n");
+      lines.push(`${"  ".repeat(depth)}- ${text}${nested ? `\n${nested}` : ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+function serializeSummaryInline(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? "";
+  if (node.nodeType !== 1) return "";
+  const element = node as Element;
+  const tag = element.tagName.toLowerCase();
+  if (tag === "br") return "\n";
+  if (tag === "ul" || tag === "ol") return serializeSummaryList(element, 0);
+  const content = Array.from(element.childNodes).map(serializeSummaryInline).join("");
+  if (tag === "strong" || tag === "b") return `**${content}**`;
+  if (tag === "em" || tag === "i") return `*${content}*`;
+  if (tag === "p" || tag === "div") return `${content}\n`;
+  if (tag === "span" || tag === "font") {
+    const color = normalizeSummaryColor(element.getAttribute("color") || (element as HTMLElement).style.color);
+    return color ? `{{color:${color}}}${content}{{/color}}` : content;
+  }
+  return content;
+}
+
+export function serializeExecutionSummaryEditor(editor: HTMLElement) {
+  return Array.from(editor.childNodes).map((node) => {
+    if (node.nodeType === 1 && /^(P|DIV)$/.test((node as Element).tagName)) {
+      const element = node as Element;
+      if (element.getAttribute("data-summary-blank") === "true" || !element.textContent?.replace(/\u00a0/g, " ").trim()) return "";
+      return Array.from(element.childNodes).map(serializeSummaryInline).join("").replace(/\n$/, "");
+    }
+    return serializeSummaryInline(node);
+  }).join("\n").replace(/^\n+|\n+$/g, "");
+}
+
 export type ExecutionSummaryMetrics = {
   planned: number;
   latestPassed: number;

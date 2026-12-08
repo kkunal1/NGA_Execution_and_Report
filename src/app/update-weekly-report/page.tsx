@@ -6,7 +6,7 @@ import type { CpuBaseLabels, CustomReportTable, TeamPlatformCount, WeeklyReportL
 import { DEFAULT_CPU_ALLOCATION_TITLE, displayCpuAllocationTitle } from "@/lib/weekly-report-display";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT, DEFAULT_WEEKLY_REPORT_SUITES, EXECUTION_SUMMARY_PREVIEW_VALUES } from "@/lib/weekly-report-defaults";
 import type { WeeklyReportCycle } from "@/lib/weekly-report-cycles";
-import { renderExecutionSummaryHtml } from "@/lib/execution-summary-format";
+import { renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "@/lib/execution-summary-format";
 
 type EditableTeamPlatformCount = { id: string; team: string; x1: string; x4: string; extraCounts: string[] };
 type EditableCpuColumn = { id: string; label: string };
@@ -26,61 +26,6 @@ const SUMMARY_TEXT_COLORS = [
   { name: "Pink", value: "#c2185b" }, { name: "Light pink", value: "#f4b6c2" }, { name: "Light orange", value: "#f4b183" }, { name: "Yellow", value: "#ffd966" },
   { name: "Light green", value: "#a9d18e" }, { name: "Light teal", value: "#76c7c0" }, { name: "Sky blue", value: "#9dc3e6" }, { name: "Lavender", value: "#b4a7d6" },
 ];
-
-function normalizeSummaryColor(value: string) {
-  const color = value.trim();
-  if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase();
-  if (/^#[\da-f]{3}$/i.test(color)) return `#${[...color.slice(1)].map((digit) => `${digit}${digit}`).join("")}`.toLowerCase();
-  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(color);
-  if (!rgb) return null;
-  const channels = rgb.slice(1).map(Number);
-  if (channels.some((channel) => channel > 255)) return null;
-  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function serializeSummaryList(list: Element, depth: number): string {
-  return Array.from(list.children)
-    .filter((child) => child.tagName.toLowerCase() === "li")
-    .map((item) => {
-      const inlineNodes = Array.from(item.childNodes).filter((child) =>
-        child.nodeType !== Node.ELEMENT_NODE || !["ul", "ol"].includes((child as Element).tagName.toLowerCase()),
-      );
-      const nestedLists = Array.from(item.children).filter((child) => ["ul", "ol"].includes(child.tagName.toLowerCase()));
-      const text = inlineNodes.map(serializeSummaryInline).join("").replace(/\n+$/, "").trim();
-      const nested = nestedLists.map((nestedList) => serializeSummaryList(nestedList, depth + 1)).join("\n");
-      return `${"  ".repeat(depth)}- ${text}${nested ? `\n${nested}` : ""}`;
-    })
-    .join("\n");
-}
-
-function serializeSummaryInline(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
-  if (node.nodeType !== Node.ELEMENT_NODE) return "";
-  const element = node as Element;
-  const tag = element.tagName.toLowerCase();
-  if (tag === "br") return "\n";
-  if (tag === "ul" || tag === "ol") return serializeSummaryList(element, 0);
-  const content = Array.from(element.childNodes).map(serializeSummaryInline).join("");
-  if (tag === "strong" || tag === "b") return `**${content}**`;
-  if (tag === "em" || tag === "i") return `*${content}*`;
-  if (tag === "p" || tag === "div") return `${content}\n`;
-  if (tag === "span" || tag === "font") {
-    const color = normalizeSummaryColor(element.getAttribute("color") || (element as HTMLElement).style.color);
-    return color ? `{{color:${color}}}${content}{{/color}}` : content;
-  }
-  return content;
-}
-
-function serializeExecutionSummaryEditor(editor: HTMLElement) {
-  return Array.from(editor.childNodes).map((node) => {
-    if (node.nodeType === Node.ELEMENT_NODE && /^(P|DIV)$/.test((node as Element).tagName)) {
-      const element = node as Element;
-      if (element.getAttribute("data-summary-blank") === "true" || !element.textContent?.replace(/\u00a0/g, " ").trim()) return "";
-      return Array.from(element.childNodes).map(serializeSummaryInline).join("").replace(/\n$/, "");
-    }
-    return serializeSummaryInline(node);
-  }).join("\n").replace(/^\n+|\n+$/g, "");
-}
 
 export default function UpdateWeeklyReportPage() {
   const [cycles, setCycles] = useState<WeeklyReportCycle[]>([]);

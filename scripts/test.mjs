@@ -29,7 +29,7 @@ import { B0_SUITES, B2_SUITES, isSuiteSelectedForProfile } from "../src/lib/exec
 import { getAutoRefreshSuites, getCycleRefreshSchedule, isCycleAutoRefreshEnabled, isOvernightRefreshPause, mergeRefreshSuites, normalizeAutoRefreshByCycle, validateRefreshInterval, validateRefreshIntervals } from "../src/lib/refresh-settings.ts";
 import { runServerNGAiRefreshCheck } from "../src/lib/server-ngai-refresh-scheduler.ts";
 import { buildReportFilename } from "../src/lib/report-filename.ts";
-import { executionSummaryValues, renderExecutionSummaryHtml } from "../src/lib/execution-summary-format.ts";
+import { executionSummaryValues, renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "../src/lib/execution-summary-format.ts";
 import { fetchCurrentP1Snapshot } from "../src/lib/weekly-report-service.ts";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT } from "../src/lib/weekly-report-defaults.ts";
 import { renderReportHtml } from "../src/lib/report-html.ts";
@@ -540,6 +540,14 @@ assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryV
 assert.match(renderExecutionSummaryHtml(dynamicPlannedSummary, executionSummaryValues({ planned: 1870, latestPassed: 0, latestFailed: 0, latestRerunPendingRunning: 0, blockedLines: 0, latestNotRun: 1870, runningBkc: "BKC#50" })), /<strong>1,870<\/strong>/);
 assert.match(renderExecutionSummaryHtml("- **Passed** tests\n- *Failed* tests"), /<ul><li><strong><span style="color:#087a50">Passed<\/span><\/strong> tests<\/li><li><em><span style="color:#bb3846">Failed<\/span><\/em> tests<\/li><\/ul>/);
 assert.match(renderExecutionSummaryHtml("- Parent\n  - Child\n    - Grandchild\n- Sibling"), /<ul><li>Parent<ul style="list-style-type:circle"><li>Child<ul style="list-style-type:circle"><li>Grandchild<\/li><\/ul><\/li><\/ul><\/li><li>Sibling<\/li><\/ul>/);
+const summaryTextNode = (textContent) => ({ nodeType: 3, textContent });
+const summaryElement = (tagName, childNodes = [], color = "") => ({ nodeType: 1, tagName: tagName.toUpperCase(), childNodes, children: childNodes.filter((node) => node.nodeType === 1), textContent: childNodes.map((node) => node.textContent ?? "").join(""), style: { color }, getAttribute: () => null });
+const idleParent = () => summaryElement("li", [summaryTextNode("Idle testing completed on 10 systems.")]);
+const idleChildren = () => summaryElement("ul", ["Windows", "CentOS"].map((platform) => summaryElement("li", [summaryTextNode(`${platform} - `), summaryElement("strong", [summaryElement("span", [summaryTextNode("5 Passed")], "rgb(0, 160, 80)")])])));
+const idleExpected = "- Idle testing completed on 10 systems.\n  - Windows - **{{color:#00a050}}5 Passed{{/color}}**\n  - CentOS - **{{color:#00a050}}5 Passed{{/color}}**";
+assert.equal(serializeExecutionSummaryEditor(summaryElement("div", [summaryElement("ul", [idleParent(), idleChildren()])])), idleExpected, "browser-indented sibling lists retain their contents and formatting");
+assert.equal(serializeExecutionSummaryEditor(summaryElement("div", [summaryElement("ul", [summaryElement("li", [summaryTextNode("Idle testing completed on 10 systems."), idleChildren()])])])), idleExpected, "nested lists inside their parent list item also round-trip");
+assert.match(renderExecutionSummaryHtml(idleExpected), /Windows - <strong><span style="color:#00a050">5 Passed<\/span><\/strong>/, "saved sub-bullet content renders in reports");
 const spacedSummaryHtml = renderExecutionSummaryHtml("- First\n\n\n**TapeIn**\n- Second");
 assert.equal((spacedSummaryHtml.match(/data-summary-blank="true"/g) ?? []).length, 2, "each empty summary line remains visible");
 assert.match(spacedSummaryHtml, /<\/ul><p data-summary-blank="true"[^>]*><br><\/p><p data-summary-blank="true"[^>]*><br><\/p><p><strong>TapeIn<\/strong><\/p>/);

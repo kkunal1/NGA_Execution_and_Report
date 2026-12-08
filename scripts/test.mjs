@@ -572,6 +572,13 @@ assert.match(tapeInStatusHtml, /<span style="color:#bb3846">42<\/span>/, "TapeIn
 assert.match(tapeInStatusHtml, /<span style="color:#aa5420">3<\/span>/, "TapeIn blocked count uses amber");
 assert.match(tapeInStatusHtml, /<span style="color:#9a6313">117<\/span>/, "TapeIn not-run count uses amber");
 assert.match(renderExecutionSummaryHtml("{{color:#123abc}}**{{tapeInPassedCount}}**{{/color}}", tapeInValues), /<span style="color:#123abc"><strong>228<\/strong><\/span>/, "custom color safely wraps formatted dynamic tokens");
+const mixedSummary = renderExecutionSummaryHtml("- **{{attemptedPct}}** attempted, **{{color:#00a050}}{{passedPct}} passed{{/color}}**, **{{color:#c00000}}{{failedPct}} failed{{/color}}**.", summaryValues);
+assert.match(mixedSummary, /<strong><span style="color:#204e76">72%<\/span><\/strong>/, "tokens outside colored spans resolve and remain bold");
+assert.match(mixedSummary, /<strong><span style="color:#00a050">42% passed<\/span><\/strong>/, "bold text around a custom colored span is rendered");
+assert.match(mixedSummary, /<strong><span style="color:#c00000">25% failed<\/span><\/strong>/, "multiple custom colored spans render in one line");
+assert.doesNotMatch(mixedSummary, /\*\*|\{\{/, "format markers and resolved tokens are not shown in report output");
+assert.match(renderExecutionSummaryHtml("<img src=x onerror=alert(1)> {{color:#123abc}}safe{{/color}}"), /&lt;img src=x onerror=alert\(1\)&gt;/, "text outside a colored segment is escaped");
+assert.match(renderExecutionSummaryHtml("{{color:#123abc}}outer {{color:#c00000}}inner{{/color}}{{/color}}"), /<span style="color:#123abc">outer <span style="color:#c00000">inner<\/span><\/span>/, "nested custom colors render safely");
 assert.match(renderExecutionSummaryHtml("{{color:#123abc}}**{{tapeInPassedCount}}**{{/color}}", tapeInValues, { semanticColors: false }), /<span style="color:#123abc"><strong>228<\/strong><\/span>/, "editor mode preserves explicit text color markup");
 assert.doesNotMatch(renderExecutionSummaryHtml("{{tapeInPassedCount}}", tapeInValues, { semanticColors: false }), /color:#087a50/, "editor mode does not inject report-only status colors");
 assert.equal(summaryValues.tapeInTotalCount, "N/A", "missing P1 snapshots do not appear as zero counts");

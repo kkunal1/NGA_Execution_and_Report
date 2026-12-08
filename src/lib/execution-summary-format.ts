@@ -48,14 +48,19 @@ export function executionSummaryValues(metrics: ExecutionSummaryMetrics): Record
 }
 
 function renderInline(value: string, values: Record<string, string>, semanticColors = true): string {
-  const colorPattern = /\{\{color:(#[0-9a-f]{6})\}\}([\s\S]*?)\{\{\/color\}\}/i;
-  if (colorPattern.test(value)) {
-    return value.replace(/\{\{color:(#[0-9a-f]{6})\}\}([\s\S]*?)\{\{\/color\}\}/gi, (_match, color: string, content: string) =>
-      `<span style="color:${color.toLowerCase()}">${renderInline(content, values, false)}</span>`,
-    );
+  const coloredSegments: string[] = [];
+  const colorPattern = /\{\{color:(#[0-9a-f]{6})\}\}((?:(?!\{\{color:#[0-9a-f]{6}\}\}|\{\{\/color\}\})[\s\S])*?)\{\{\/color\}\}/gi;
+  let protectedValue = value;
+  while (colorPattern.test(protectedValue)) {
+    colorPattern.lastIndex = 0;
+    protectedValue = protectedValue.replace(colorPattern, (_match, color: string, content: string) => {
+      const marker = `\0SUMMARY_COLOR_${coloredSegments.length}\0`;
+      coloredSegments.push(`<span style="color:${color.toLowerCase()}">${renderInline(content, values, false)}</span>`);
+      return marker;
+    });
   }
 
-  return escapeHtml(value)
+  let result = escapeHtml(protectedValue)
     .replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (token, key: string) => {
       const resolved = values[key];
       if (resolved === undefined) return token;
@@ -76,6 +81,10 @@ function renderInline(value: string, values: Record<string, string>, semanticCol
       const color = word.toLowerCase() === "passed" ? "#087a50" : word.toLowerCase() === "failed" ? "#bb3846" : "#aa5420";
       return `<span style="color:${color}">${word}</span>`;
     });
+  for (let index = coloredSegments.length - 1; index >= 0; index--) {
+    result = result.replace(`\0SUMMARY_COLOR_${index}\0`, coloredSegments[index]);
+  }
+  return result;
 }
 
 export function renderExecutionSummaryHtml(value: string, values: Record<string, string> = {}, options: { spaceAfterBullet?: boolean; semanticColors?: boolean } = {}): string {

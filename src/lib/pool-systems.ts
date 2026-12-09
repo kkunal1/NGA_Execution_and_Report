@@ -67,8 +67,16 @@ export type UncoveredConfig = {
   mappingCounts: Record<string, number>;
 };
 
+export type P1Config = UncoveredConfig & {
+  assignedPools: string[];
+  unassignedPools: string[];
+  unknownPools: string[];
+  systemNames: string[];
+};
+
 export type UncoveredConfigResult = {
   configs: UncoveredConfig[];
+  p1Configs: P1Config[];
   mappings: ConfigCoverageMapping[];
   poolNames: string[];
   unmappedPoolNames: string[];
@@ -78,6 +86,7 @@ export type ConfigCoverageMappingResult = {
   mapping: ConfigCoverageMapping;
   lines: { config: string; domain: string; id?: string; p1?: boolean }[];
   covered: Set<string>;
+  systemCoverage?: Map<string, { status: "assigned" | "unassigned" | "unknown"; names: string[] }>;
 };
 
 export function aggregateUncoveredConfigs(mappingResults: ConfigCoverageMappingResult[]): UncoveredConfig[] {
@@ -110,6 +119,25 @@ export function aggregateUncoveredConfigs(mappingResults: ConfigCoverageMappingR
   }
   for (const entry of byConfig.values()) entry.domains.sort((left, right) => right.testLines - left.testLines);
   return [...byConfig.values()].sort((left, right) => right.testLines - left.testLines || left.config.localeCompare(right.config));
+}
+
+export function aggregateP1Configs(mappingResults: ConfigCoverageMappingResult[]): P1Config[] {
+  const allConfigs = aggregateUncoveredConfigs(mappingResults.map((result) => ({ ...result, covered: new Set<string>() })));
+  const configsByMapping = mappingResults.map((result) => new Set(result.lines.map((line) => line.config)));
+  return allConfigs.filter((entry) => entry.p1TestLines > 0).map((entry) => {
+    const assigned = new Set<string>();
+    const unassigned = new Set<string>();
+    const unknown = new Set<string>();
+    const systemNames = new Set<string>();
+    for (const [index, result] of mappingResults.entries()) {
+      if (!configsByMapping[index].has(entry.config)) continue;
+      const coverage = result.systemCoverage?.get(entry.config);
+      const status = coverage?.status ?? (result.systemCoverage ? "unassigned" : result.covered.has(entry.config) ? "assigned" : "unassigned");
+      (status === "assigned" ? assigned : status === "unknown" ? unknown : unassigned).add(result.mapping.poolName);
+      for (const name of coverage?.names ?? []) systemNames.add(name);
+    }
+    return { ...entry, assignedPools: [...assigned], unassignedPools: [...unassigned], unknownPools: [...unknown], systemNames: [...systemNames].sort((left, right) => left.localeCompare(right)) };
+  });
 }
 
 type ConfigRef = { configName?: unknown } | null | undefined;
@@ -215,27 +243,45 @@ async function fetchPoolCoveredConfigs(poolNames: string[]) {
     stationRevisionNumber?: number;
     config?: ConfigRef;
     stationRevisionSecondaryConfig?: { stationRevisionNumber?: number; config?: ConfigRef }[];
+    system?: { systemId?: unknown; systemName?: unknown }[] | { systemId?: unknown; systemName?: unknown } | null;
   };
-  const stations = await getAllRecords<StationRecord>((skip) => {
+  const fetchStations = (includeSystems: boolean) => getAllRecords<StationRecord>((skip) => {
     const url = entityUrl("Station");
     url.searchParams.set("$filter", poolMembershipFilter(poolNames, "LatestStationPool"));
     url.searchParams.set("$top", "1000");
     if (skip > 0) url.searchParams.set("$skip", String(skip));
     url.searchParams.set("$select", "StationName,StationRevisionNumber");
-    url.searchParams.set("$expand", "Config($select=ConfigName),StationRevisionSecondaryConfig($expand=Config($select=ConfigName))");
+    url.searchParams.set("$expand", `Config($select=ConfigName),StationRevisionSecondaryConfig($expand=Config($select=ConfigName))${includeSystems ? ",System($select=SystemId,SystemName)" : ""}`);
     return url;
   });
+  let stations: StationRecord[];
+  try {
+    stations = await fetchStations(true);
+  } catch {
+    stations = await fetchStations(false);
+  }
   const covered = new Set<string>();
+  const systemCoverage = new Map<string, { status: "assigned" | "unassigned" | "unknown"; names: string[] }>();
   for (const station of stations) {
+    const systems = station.system === undefined ? null : station.system === null ? [] : Array.isArray(station.system) ? station.system : [station.system];
+    const names = systems?.map((system) => typeof system.systemName === "string" && system.systemName.trim() ? system.systemName.trim() : typeof system.systemId === "string" ? system.systemId.trim() : "").filter(Boolean) ?? [];
+    const status = systems === null ? "unknown" : systems.length > 0 ? "assigned" : "unassigned";
+    const addConfig = (name: string) => {
+      const config = baseConfig(name);
+      covered.add(config);
+      const previous = systemCoverage.get(config);
+      const combinedStatus = previous?.status === "assigned" || status === "assigned" ? "assigned" : previous?.status === "unknown" || status === "unknown" ? "unknown" : "unassigned";
+      systemCoverage.set(config, { status: combinedStatus, names: [...new Set([...(previous?.names ?? []), ...names])] });
+    };
     const primary = configNameOf(station.config);
-    if (primary) covered.add(baseConfig(primary));
+    if (primary) addConfig(primary);
     for (const secondary of station.stationRevisionSecondaryConfig ?? []) {
       if (secondary.stationRevisionNumber !== station.stationRevisionNumber) continue;
       const name = configNameOf(secondary.config);
-      if (name) covered.add(baseConfig(name));
+      if (name) addConfig(name);
     }
   }
-  return covered;
+  return { covered, systemCoverage };
 }
 
 export async function fetchUncoveredConfigs(selectedPoolNames: string[] = []): Promise<UncoveredConfigResult> {
@@ -248,14 +294,15 @@ export async function fetchUncoveredConfigs(selectedPoolNames: string[] = []): P
   const mappedPoolKeys = new Set(activeMappings.map((mapping) => mapping.poolName.toLowerCase()));
   const unmappedPoolNames = poolNames.filter((name) => !mappedPoolKeys.has(name.toLowerCase()));
   const mappingResults = await Promise.all(activeMappings.map(async (mapping) => {
-    const [lines, covered] = await Promise.all([
+    const [lines, coverage] = await Promise.all([
       fetchSuiteConfigs(mapping.suiteName),
       fetchPoolCoveredConfigs([mapping.poolName]),
     ]);
-    return { mapping, lines, covered };
+    return { mapping, lines, ...coverage };
   }));
   return {
     configs: aggregateUncoveredConfigs(mappingResults),
+    p1Configs: aggregateP1Configs(mappingResults),
     mappings: activeMappings,
     poolNames,
     unmappedPoolNames,

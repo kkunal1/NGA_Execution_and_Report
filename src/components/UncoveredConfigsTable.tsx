@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { UncoveredConfig } from "@/lib/pool-systems";
+import type { P1Config, UncoveredConfig } from "@/lib/pool-systems";
 import type { ConfigCoverageMapping } from "@/lib/config-coverage-settings";
 
 function MultiSelectFilter({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (selected: string[]) => void }) {
@@ -60,6 +60,7 @@ function MultiSelectFilter({ label, options, selected, onChange }: { label: stri
 
 export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedPoolNames: string[] }) {
   const [configs, setConfigs] = useState<UncoveredConfig[]>([]);
+  const [p1Configs, setP1Configs] = useState<P1Config[]>([]);
   const [mappings, setMappings] = useState<ConfigCoverageMapping[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +81,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
     const load = async () => {
       if (!selectedPoolNames.length) {
         setConfigs([]);
+        setP1Configs([]);
         setMappings([]);
         setPoolNames([]);
         setUnmappedPoolNames([]);
@@ -87,6 +89,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
         return;
       }
       setConfigs([]);
+      setP1Configs([]);
       setMappings([]);
       setPoolNames([]);
       setUnmappedPoolNames([]);
@@ -96,10 +99,11 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
         const query = new URLSearchParams();
         selectedPoolNames.forEach((poolName) => query.append("poolName", poolName));
         const response = await fetch(`/api/pool-systems/uncovered-configs?${query}`, { cache: "no-store" });
-        const data = (await response.json()) as { configs?: UncoveredConfig[]; mappings?: ConfigCoverageMapping[]; poolNames?: string[]; unmappedPoolNames?: string[]; error?: string };
+        const data = (await response.json()) as { configs?: UncoveredConfig[]; p1Configs?: P1Config[]; mappings?: ConfigCoverageMapping[]; poolNames?: string[]; unmappedPoolNames?: string[]; error?: string };
         if (!response.ok) throw new Error(data.error ?? "Could not load config coverage.");
         if (!cancelled) {
           setConfigs(data.configs ?? []);
+          setP1Configs(data.p1Configs ?? []);
           setMappings(data.mappings ?? []);
           setPoolNames(data.poolNames ?? []);
           setUnmappedPoolNames(data.unmappedPoolNames ?? []);
@@ -120,7 +124,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
     };
   }, [selectedPoolNames]);
 
-  const availableConfigs = p1Only ? configs.filter((row) => row.p1TestLines > 0) : configs;
+  const availableConfigs: (UncoveredConfig | P1Config)[] = p1Only ? p1Configs : configs;
   const domainOptions = [...new Set(availableConfigs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
   const configOptions = availableConfigs.map((row) => row.config).sort((left, right) => left.localeCompare(right));
   const filteredConfigs = availableConfigs.filter((row) =>
@@ -134,17 +138,17 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
     <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
         <div>
-          <h2 className="text-lg font-semibold text-[var(--text)]">Configs Without Systems</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">{p1Only ? "P1 Tagged Configurations" : "Configs Without Systems"}</h2>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Configs without primary or current secondary systems in {poolNames.join(", ") || "selected pools"}
+            {p1Only ? "P1-tagged configurations with or without systems in " : "Configs without primary or current secondary systems in "}{poolNames.join(", ") || "selected pools"}
           </p>
         </div>
         <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-semibold tabular-nums text-red-700">
-          {p1Only || selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${configs.length}` : configs.length} configs
+          {selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${availableConfigs.length}` : availableConfigs.length} configs
         </span>
       </div>
 
-      {loading && configs.length === 0 && <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">Loading configs…</p>}
+      {loading && configs.length === 0 && p1Configs.length === 0 && <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">Loading configs…</p>}
       {error && <p className="px-5 py-10 text-center text-sm text-red-600">{error}</p>}
       {!loading && !error && selectedPoolNames.length === 0 && (
         <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">Select a pool above to see its configs without systems.</p>
@@ -155,10 +159,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
       {!loading && !error && selectedPoolNames.length > 0 && mappings.length === 0 && unmappedPoolNames.length === 0 && (
         <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">No coverage mappings match the selected pools.</p>
       )}
-      {!loading && !error && mappings.length > 0 && configs.length === 0 && (
-        <p className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">Every mapped config has a system assigned in its pool.</p>
-      )}
-      {configs.length > 0 && (
+      {!loading && !error && mappings.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] px-5 py-3">
           <MultiSelectFilter label="Domain" options={domainOptions} selected={selectedDomains} onChange={setSelectedDomains} />
           <MultiSelectFilter label="Configuration" options={configOptions} selected={selectedConfigs} onChange={setSelectedConfigs} />
@@ -166,10 +167,10 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
             <input type="checkbox" checked={p1Only} onChange={(event) => { setP1Only(event.target.checked); setSelectedDomains([]); setSelectedConfigs([]); }} className="h-4 w-4 accent-[var(--accent)]" />
             P1 tagged only
           </label>
-          <span className="text-xs text-[var(--text-muted)]" role="status">Showing {filteredConfigs.length} of {configs.length} configs</span>
+          <span className="text-xs text-[var(--text-muted)]" role="status">Showing {filteredConfigs.length} of {availableConfigs.length} configs</span>
         </div>
       )}
-      {configs.length > 0 && (
+      {!loading && !error && mappings.length > 0 && (
         <div className="overflow-auto">
           <table className="w-full min-w-[720px] border-collapse text-left text-sm">
             <thead className="bg-[var(--surface)] text-xs uppercase tracking-wide text-[var(--text-muted)]">
@@ -198,11 +199,17 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                   <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.testLines}</td>
                   <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.p1TestLines}</td>
                   <td className="px-5 py-2">
-                    <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">No System Assigned</span>
+                    {"assignedPools" in row && (row.assignedPools.length > 0 || row.unknownPools.length > 0) ? (
+                      <div>
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${row.unassignedPools.length || row.unknownPools.length ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-700"}`}>{row.assignedPools.length === 0 ? "System Status Unknown" : row.unassignedPools.length || row.unknownPools.length ? "Partially Assigned" : "System Assigned"}</span>
+                        {row.systemNames.length > 0 && <div className="mt-1 text-xs text-[var(--text-muted)]">{row.systemNames.join(", ")}</div>}
+                        {(row.unassignedPools.length > 0 || row.unknownPools.length > 0) && <div className="mt-1 text-xs text-[var(--text-muted)]">{row.assignedPools.length > 0 && <>Assigned: {row.assignedPools.join(", ")}<br /></>}{row.unassignedPools.length > 0 && <>No system: {row.unassignedPools.join(", ")}<br /></>}{row.unknownPools.length > 0 && <>Unknown: {row.unknownPools.join(", ")}</>}</div>}
+                      </div>
+                    ) : <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">No System Assigned</span>}
                   </td>
                 </tr>
               ))}
-              {filteredConfigs.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-[var(--text-muted)]">No configurations match the selected filters.</td></tr>}
+              {filteredConfigs.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-[var(--text-muted)]">{availableConfigs.length ? "No configurations match the selected filters." : p1Only ? "No P1-tagged configurations found in the selected pools." : "Every mapped config has a system assigned in its pool."}</td></tr>}
               <tr className="border-t-2 border-[var(--border)] bg-[var(--surface)] font-semibold text-[var(--text)]">
                 <td className="px-5 py-2">Total</td>
                 <td className="px-5 py-2" />

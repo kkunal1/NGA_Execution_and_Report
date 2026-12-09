@@ -19,7 +19,7 @@ import { canAccessWeeklyReportFeature } from "../src/lib/weekly-report-access.ts
 import { DEFAULT_DASHBOARD_SETTINGS, isAutomaticDailyReportEnabled, normalizeAutoDailyReportByCycle } from "../src/lib/dashboard-settings.ts";
 import { DEFAULT_CONFIG_COVERAGE_MAPPINGS, normalizeConfigCoverageMappings } from "../src/lib/config-coverage-settings.ts";
 import { DEFAULT_POOL_NAMES, normalizePoolNames, selectConfiguredPoolNames } from "../src/lib/pool-system-settings.ts";
-import { aggregateUncoveredConfigs, poolMembershipFilter } from "../src/lib/pool-systems.ts";
+import { aggregateP1Configs, aggregateUncoveredConfigs, poolMembershipFilter } from "../src/lib/pool-systems.ts";
 import { DEFAULT_CPU_BASE_LABELS, DEFAULT_CPU_BREAKDOWN_TITLE, DEFAULT_TEAM_PLATFORM_COUNTS, DEFAULT_WEEKLY_REPORT_BKC, DEFAULT_WEEKLY_REPORT_HSDES_LINK, DEFAULT_WEEKLY_REPORT_LINKS, normalizeCpuBaseLabels, normalizeCpuBreakdownTitle, normalizeCpuColumns, normalizeCustomReportTables, normalizeTeamPlatformCounts, normalizeWeeklyReportBkc, normalizeWeeklyReportEmailSubject, normalizeWeeklyReportHsdesLink, normalizeWeeklyReportLinks, transferWeeklyReportTable } from "../src/lib/weekly-report-settings.ts";
 import { aggregateHsdesIssueIdsByDomain, canonicalizeSightingDomain, collectHsdesQueryPages, extractHsdesArticleDetails, extractHsdesArticleTitle, fetchHsdesArticleDetails, extractHsdesIssues, extractHsdesIssuesOlderThan, normalizeHsdesReportType } from "../src/lib/hsdes-sightings.ts";
 import { chooseExactIndex, scoped } from "../src/lib/selectors.ts";
@@ -617,30 +617,49 @@ const p1Uncovered = aggregateUncoveredConfigs([
 assert.equal(p1Uncovered.find((entry) => entry.config === "config-a")?.p1TestLines, 2, "P1 test lines are counted once across mappings");
 assert.equal(p1Uncovered.find((entry) => entry.config === "config-b")?.p1TestLines, 0, "non-P1 test lines do not count as P1");
 assert.ok(!p1Uncovered.some((entry) => entry.config === "config-covered"), "P1 lines with an assigned system stay excluded");
+const p1WithCoverage = aggregateP1Configs([
+  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[0], lines: [{ id: "P1-1", config: "config-mixed", domain: "pv_security", p1: true }, { id: "P1-2", config: "config-covered", domain: "pv_memory", p1: true }], covered: new Set(["config-mixed", "config-covered"]) },
+  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[1], lines: [{ id: "p1-1", config: "config-mixed", domain: "pv_security", p1: true }, { id: "P1-3", config: "config-uncovered", domain: "pv_memory", p1: true }, { id: "P2-1", config: "config-non-p1", domain: "pv_memory", p1: false }], covered: new Set() },
+]);
+assert.deepEqual(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.assignedPools, [DEFAULT_CONFIG_COVERAGE_MAPPINGS[0].poolName]);
+assert.deepEqual(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.unassignedPools, [DEFAULT_CONFIG_COVERAGE_MAPPINGS[1].poolName]);
+assert.equal(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.p1TestLines, 1, "P1 test lines shared across assigned and unassigned mappings are deduplicated");
+assert.ok(p1WithCoverage.some((entry) => entry.config === "config-covered" && entry.assignedPools.length === 1), "P1 configurations with a system are included");
+assert.ok(p1WithCoverage.some((entry) => entry.config === "config-uncovered" && entry.unassignedPools.length === 1), "P1 configurations without a system remain included");
+assert.ok(!p1WithCoverage.some((entry) => entry.config === "config-non-p1"), "configurations without P1 tests are excluded from P1 view");
 const coverageP1TestDir = await mkdtemp(path.join(tmpdir(), "nga-coverage-p1-"));
 try {
   execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import { createServer } from "node:http";
-    let tagQueries = 0, incomplete = false;
+    let tagQueries = 0, incomplete = false, rejectSystemExpansion = false;
     const server = createServer((request, response) => {
       const url = new URL(request.url, "http://127.0.0.1");
       response.setHeader("content-type", "application/json");
       if (url.pathname.endsWith("/Station")) {
-        response.end(JSON.stringify({ value: [{ config: { configName: "Covered-PD013-002" } }] }));
+        const includesSystems = url.searchParams.get("$expand").includes("System($select=SystemId,SystemName)");
+        if (rejectSystemExpansion && includesSystems) { response.writeHead(400); response.end("{}"); return; }
+        response.end(JSON.stringify({ value: [
+          { config: { configName: "Covered-PD013-002" }, stationRevisionNumber: 2, stationRevisionSecondaryConfig: [{ stationRevisionNumber: 2, config: { configName: "Secondary-PD013-004" } }], ...(includesSystems ? { system: [{ systemId: "system-1", systemName: "System 1" }] } : {}) },
+          { config: { configName: "NoSystem-PD013-005" }, ...(includesSystems ? { system: [] } : {}) },
+          { config: { configName: "Unknown-PD013-006" } },
+        ] }));
       } else if (url.pathname.endsWith("/TestLine")) {
         const filter = url.searchParams.get("$filter") || "";
         assert.ok(filter.includes("TestSuite/TestSuiteName eq 'ExampleSuite'"));
         assert.equal(url.searchParams.get("$count"), "true");
         if (filter.includes("LatestTestLineTag/any(tag: tag/Tag eq 'P1')")) {
           tagQueries++;
-          response.end(JSON.stringify({ value: [{ testLineId: "p1-a" }, { testLineId: "p1-covered" }], "@odata.count": incomplete ? 3 : 2 }));
+          response.end(JSON.stringify({ value: [{ testLineId: "p1-a" }, { testLineId: "p1-covered" }, { testLineId: "p1-secondary" }, { testLineId: "p1-empty" }, { testLineId: "p1-unknown" }], "@odata.count": incomplete ? 6 : 5 }));
         } else {
           response.end(JSON.stringify({ value: [
             { testLineId: "p1-a", config: { configName: "Example-PD013-001_WINDOWS" }, validationGroup: { testGroupName: "pv_memory" } },
             { testLineId: "p2-a", config: { configName: "Example-PD013-001" }, validationGroup: { testGroupName: "pv_memory" } },
             { testLineId: "p1-covered", config: { configName: "Covered-PD013-002" }, validationGroup: { testGroupName: "pv_security" } },
-          ], "@odata.count": 3 }));
+            { testLineId: "p1-secondary", config: { configName: "Secondary-PD013-004" }, validationGroup: { testGroupName: "pv_memory" } },
+            { testLineId: "p1-empty", config: { configName: "NoSystem-PD013-005" }, validationGroup: { testGroupName: "pv_memory" } },
+            { testLineId: "p1-unknown", config: { configName: "Unknown-PD013-006" }, validationGroup: { testGroupName: "pv_memory" } },
+          ], "@odata.count": 6 }));
         }
       } else { response.writeHead(404); response.end("{}"); }
     });
@@ -657,6 +676,22 @@ try {
       const result = await fetchUncoveredConfigs(["example-pool"]);
       assert.equal(tagQueries, 1);
       assert.deepEqual(result.configs.map(({ config, testLines, p1TestLines }) => ({ config, testLines, p1TestLines })), [{ config: "Example-PD013-001", testLines: 2, p1TestLines: 1 }]);
+      assert.deepEqual(result.p1Configs.map(({ config, p1TestLines, assignedPools }) => ({ config, p1TestLines, assignedPools })), [
+        { config: "Example-PD013-001", p1TestLines: 1, assignedPools: [] },
+        { config: "Covered-PD013-002", p1TestLines: 1, assignedPools: ["example-pool"] },
+        { config: "NoSystem-PD013-005", p1TestLines: 1, assignedPools: [] },
+        { config: "Secondary-PD013-004", p1TestLines: 1, assignedPools: ["example-pool"] },
+        { config: "Unknown-PD013-006", p1TestLines: 1, assignedPools: [] },
+      ]);
+      assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Covered-PD013-002").systemNames, ["System 1"]);
+      assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Secondary-PD013-004").systemNames, ["System 1"], "current secondary configurations inherit the station system");
+      assert.deepEqual(result.p1Configs.find((entry) => entry.config === "NoSystem-PD013-005").unassignedPools, ["example-pool"]);
+      assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Unknown-PD013-006").unknownPools, ["example-pool"]);
+      rejectSystemExpansion = true;
+      const fallbackResult = await fetchUncoveredConfigs(["example-pool"]);
+      assert.deepEqual(fallbackResult.configs, result.configs, "unsupported system expansion does not change uncovered configuration results");
+      assert.deepEqual(fallbackResult.p1Configs.find((entry) => entry.config === "Covered-PD013-002").unknownPools, ["example-pool"], "unsupported system expansion reports unknown instead of guessing");
+      rejectSystemExpansion = false;
       incomplete = true;
       await assert.rejects(fetchUncoveredConfigs(["example-pool"]), /incomplete data/);
     } finally { await new Promise((resolve) => server.close(resolve)); }

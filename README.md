@@ -85,10 +85,11 @@ in the existing report export.
 Shows systems and uncovered configurations for the configured pools. Select pools to
 filter the tables and downloads. Configure pool names and pool-to-suite coverage
 mappings in Settings first; each mapping's pool name must match a configured pool.
-The uncovered-configs table defaults to **P1 tagged only** and shows distinct P1-tagged
-test-line counts for each configuration across the selected mappings. Clear the checkbox
-to include configurations without P1 tests. The HTML download includes all uncovered
-configurations for the selected pools and their P1 counts, independent of table filters.
+The configurations table defaults to **P1 tagged only**, showing configurations with or
+without systems and distinct P1-tagged test-line counts across the selected mappings.
+Clear the checkbox to return to the original list of configurations without systems.
+The HTML download includes all uncovered configurations for the selected pools and
+their P1 counts, independent of table filters.
 
 ### Weekly Report
 

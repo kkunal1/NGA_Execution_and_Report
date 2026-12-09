@@ -618,12 +618,13 @@ assert.equal(p1Uncovered.find((entry) => entry.config === "config-a")?.p1TestLin
 assert.equal(p1Uncovered.find((entry) => entry.config === "config-b")?.p1TestLines, 0, "non-P1 test lines do not count as P1");
 assert.ok(!p1Uncovered.some((entry) => entry.config === "config-covered"), "P1 lines with an assigned system stay excluded");
 const p1WithCoverage = aggregateP1Configs([
-  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[0], lines: [{ id: "P1-1", config: "config-mixed", domain: "pv_security", p1: true }, { id: "P1-2", config: "config-covered", domain: "pv_memory", p1: true }], covered: new Set(["config-mixed", "config-covered"]) },
+  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[0], lines: [{ id: "P1-1", config: "config-mixed", domain: "pv_security", p1: true }, { id: "P1-4", config: "config-mixed", domain: "pv_memory", p1: true }, { id: "P2-4", config: "config-mixed", domain: "pv_reset", p1: false }, { id: "P1-2", config: "config-covered", domain: "pv_memory", p1: true }], covered: new Set(["config-mixed", "config-covered"]) },
   { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[1], lines: [{ id: "p1-1", config: "config-mixed", domain: "pv_security", p1: true }, { id: "P1-3", config: "config-uncovered", domain: "pv_memory", p1: true }, { id: "P2-1", config: "config-non-p1", domain: "pv_memory", p1: false }], covered: new Set() },
 ]);
 assert.deepEqual(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.assignedPools, [DEFAULT_CONFIG_COVERAGE_MAPPINGS[0].poolName]);
 assert.deepEqual(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.unassignedPools, [DEFAULT_CONFIG_COVERAGE_MAPPINGS[1].poolName]);
-assert.equal(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.p1TestLines, 1, "P1 test lines shared across assigned and unassigned mappings are deduplicated");
+assert.equal(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.p1TestLines, 2, "P1 test lines shared across assigned and unassigned mappings are deduplicated");
+assert.deepEqual(p1WithCoverage.find((entry) => entry.config === "config-mixed")?.domains, [{ domain: "pv_memory", testLines: 1 }, { domain: "pv_security", testLines: 1 }], "P1 domain counts exclude non-P1 tests and deduplicate IDs across mappings");
 assert.ok(p1WithCoverage.some((entry) => entry.config === "config-covered" && entry.assignedPools.length === 1), "P1 configurations with a system are included");
 assert.ok(p1WithCoverage.some((entry) => entry.config === "config-uncovered" && entry.unassignedPools.length === 1), "P1 configurations without a system remain included");
 assert.ok(!p1WithCoverage.some((entry) => entry.config === "config-non-p1"), "configurations without P1 tests are excluded from P1 view");
@@ -654,7 +655,7 @@ try {
         } else {
           response.end(JSON.stringify({ value: [
             { testLineId: "p1-a", config: { configName: "Example-PD013-001_WINDOWS" }, validationGroup: { testGroupName: "pv_memory" } },
-            { testLineId: "p2-a", config: { configName: "Example-PD013-001" }, validationGroup: { testGroupName: "pv_memory" } },
+            { testLineId: "p2-a", config: { configName: "Example-PD013-001" }, validationGroup: { testGroupName: "pv_security" } },
             { testLineId: "p1-covered", config: { configName: "Covered-PD013-002" }, validationGroup: { testGroupName: "pv_security" } },
             { testLineId: "p1-secondary", config: { configName: "Secondary-PD013-004" }, validationGroup: { testGroupName: "pv_memory" } },
             { testLineId: "p1-empty", config: { configName: "NoSystem-PD013-005" }, validationGroup: { testGroupName: "pv_memory" } },
@@ -684,6 +685,8 @@ try {
         { config: "Unknown-PD013-006", p1TestLines: 1, assignedPools: [] },
       ]);
       assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Covered-PD013-002").systemNames, ["System 1"]);
+      assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Example-PD013-001").domains, [{ domain: "pv_memory", testLines: 1 }], "P1 domains exclude domains with only non-P1 tests");
+      assert.equal(result.configs.find((entry) => entry.config === "Example-PD013-001").domains.length, 2, "uncovered view preserves all test domains");
       assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Secondary-PD013-004").systemNames, ["System 1"], "current secondary configurations inherit the station system");
       assert.deepEqual(result.p1Configs.find((entry) => entry.config === "NoSystem-PD013-005").unassignedPools, ["example-pool"]);
       assert.deepEqual(result.p1Configs.find((entry) => entry.config === "Unknown-PD013-006").unknownPools, ["example-pool"]);

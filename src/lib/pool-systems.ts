@@ -124,7 +124,20 @@ export function aggregateUncoveredConfigs(mappingResults: ConfigCoverageMappingR
 export function aggregateP1Configs(mappingResults: ConfigCoverageMappingResult[]): P1Config[] {
   const allConfigs = aggregateUncoveredConfigs(mappingResults.map((result) => ({ ...result, covered: new Set<string>() })));
   const configsByMapping = mappingResults.map((result) => new Set(result.lines.map((line) => line.config)));
+  const p1DomainsByConfig = new Map<string, Map<string, string>>();
+  for (const result of mappingResults) {
+    for (const line of result.lines) {
+      if (!line.p1 || !line.id) continue;
+      const domainsById = p1DomainsByConfig.get(line.config) ?? new Map<string, string>();
+      const id = line.id.toLowerCase();
+      if (!domainsById.has(id)) domainsById.set(id, line.domain);
+      p1DomainsByConfig.set(line.config, domainsById);
+    }
+  }
   return allConfigs.filter((entry) => entry.p1TestLines > 0).map((entry) => {
+    const domainCounts = new Map<string, number>();
+    for (const domain of p1DomainsByConfig.get(entry.config)?.values() ?? []) domainCounts.set(domain, (domainCounts.get(domain) ?? 0) + 1);
+    const domains = [...domainCounts].map(([domain, testLines]) => ({ domain, testLines })).sort((left, right) => right.testLines - left.testLines || left.domain.localeCompare(right.domain));
     const assigned = new Set<string>();
     const unassigned = new Set<string>();
     const unknown = new Set<string>();
@@ -136,7 +149,7 @@ export function aggregateP1Configs(mappingResults: ConfigCoverageMappingResult[]
       (status === "assigned" ? assigned : status === "unknown" ? unknown : unassigned).add(result.mapping.poolName);
       for (const name of coverage?.names ?? []) systemNames.add(name);
     }
-    return { ...entry, assignedPools: [...assigned], unassignedPools: [...unassigned], unknownPools: [...unknown], systemNames: [...systemNames].sort((left, right) => left.localeCompare(right)) };
+    return { ...entry, domains, assignedPools: [...assigned], unassignedPools: [...unassigned], unknownPools: [...unknown], systemNames: [...systemNames].sort((left, right) => left.localeCompare(right)) };
   });
 }
 

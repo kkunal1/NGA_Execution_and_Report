@@ -67,6 +67,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
   const [unmappedPoolNames, setUnmappedPoolNames] = useState<string[]>([]);
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
   const [selectedConfigs, setSelectedConfigs] = useState<string[]>([]);
+  const [p1Only, setP1Only] = useState(true);
   const poolSelectionKey = JSON.stringify(selectedPoolNames);
 
   useEffect(() => {
@@ -119,13 +120,15 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
     };
   }, [selectedPoolNames]);
 
-  const domainOptions = [...new Set(configs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
-  const configOptions = configs.map((row) => row.config).sort((left, right) => left.localeCompare(right));
-  const filteredConfigs = configs.filter((row) =>
+  const availableConfigs = p1Only ? configs.filter((row) => row.p1TestLines > 0) : configs;
+  const domainOptions = [...new Set(availableConfigs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
+  const configOptions = availableConfigs.map((row) => row.config).sort((left, right) => left.localeCompare(right));
+  const filteredConfigs = availableConfigs.filter((row) =>
     (selectedConfigs.length === 0 || selectedConfigs.includes(row.config)) &&
     (selectedDomains.length === 0 || row.domains.some((domain) => selectedDomains.includes(domain.domain)))
   );
   const totalTests = filteredConfigs.reduce((total, row) => total + row.testLines, 0);
+  const totalP1Tests = filteredConfigs.reduce((total, row) => total + row.p1TestLines, 0);
 
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] shadow-sm">
@@ -137,7 +140,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
           </p>
         </div>
         <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-semibold tabular-nums text-red-700">
-          {selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${configs.length}` : configs.length} configs
+          {p1Only || selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${configs.length}` : configs.length} configs
         </span>
       </div>
 
@@ -159,6 +162,10 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
         <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] px-5 py-3">
           <MultiSelectFilter label="Domain" options={domainOptions} selected={selectedDomains} onChange={setSelectedDomains} />
           <MultiSelectFilter label="Configuration" options={configOptions} selected={selectedConfigs} onChange={setSelectedConfigs} />
+          <label className="inline-flex items-center gap-2 text-sm text-[var(--text)]">
+            <input type="checkbox" checked={p1Only} onChange={(event) => { setP1Only(event.target.checked); setSelectedDomains([]); setSelectedConfigs([]); }} className="h-4 w-4 accent-[var(--accent)]" />
+            P1 tagged only
+          </label>
           <span className="text-xs text-[var(--text-muted)]" role="status">Showing {filteredConfigs.length} of {configs.length} configs</span>
         </div>
       )}
@@ -170,6 +177,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                 <th className="px-5 py-3 font-semibold">Configuration</th>
                 <th className="px-5 py-3 font-semibold">Domain</th>
                 <th className="px-5 py-3 font-semibold">Total Tests</th>
+                <th className="px-5 py-3 font-semibold">P1 Tests</th>
                 <th className="px-5 py-3 font-semibold">System</th>
               </tr>
             </thead>
@@ -188,16 +196,18 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                     </div>
                   </td>
                   <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.testLines}</td>
+                  <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.p1TestLines}</td>
                   <td className="px-5 py-2">
                     <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">No System Assigned</span>
                   </td>
                 </tr>
               ))}
-              {filteredConfigs.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-[var(--text-muted)]">No configurations match the selected filters.</td></tr>}
+              {filteredConfigs.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-[var(--text-muted)]">No configurations match the selected filters.</td></tr>}
               <tr className="border-t-2 border-[var(--border)] bg-[var(--surface)] font-semibold text-[var(--text)]">
                 <td className="px-5 py-2">Total</td>
                 <td className="px-5 py-2" />
                 <td className="px-5 py-2 tabular-nums">{totalTests}</td>
+                <td className="px-5 py-2 tabular-nums">{totalP1Tests}</td>
                 <td className="px-5 py-2" />
               </tr>
             </tbody>

@@ -39,12 +39,14 @@ function buildHtml(systems: PoolSystem[], configs: UncoveredConfig[], mappings: 
     .join("");
 
   const totalTests = configs.reduce((total, config) => total + config.testLines, 0);
+  const totalP1Tests = configs.reduce((total, config) => total + config.p1TestLines, 0);
   const configRows = configs
     .map(
       (r) => `<tr>
         <td><b>${esc(r.config)}</b></td>
         <td>${r.domains.map((d) => `${esc(d.domain)}${r.domains.length > 1 ? ` <span class="muted">(${d.testLines})</span>` : ""}`).join("<br>")}</td>
         <td>${r.testLines}</td>
+        <td>${r.p1TestLines}</td>
         <td><span class="badge none">No System Assigned</span></td>
       </tr>`,
     )
@@ -78,9 +80,9 @@ tr.group td{border-top:2px solid #cbd5e1}td.cfg{background:#f8fafc;border-right:
   <h2>Configs Without Systems</h2>
   <p class="sub">Configs without primary or current secondary systems in ${poolNames.map(esc).join(", ") || "selected pools"}</p>
   ${unmappedPoolNames.length ? `<p class="warn">No suite mapping configured for: ${unmappedPoolNames.map(esc).join(", ")}</p>` : ""}
-  <table><thead><tr><th>Configuration</th><th>Domain</th><th>Total Tests</th><th>System</th></tr></thead>
-  <tbody>${configRows || `<tr><td colspan="4" class="muted">${mappings.length ? "Every mapped config has a system assigned in its pool." : "No coverage mappings for selected pools."}</td></tr>`}</tbody>
-  ${configs.length ? `<tfoot><tr><td>Total</td><td></td><td>${totalTests}</td><td></td></tr></tfoot>` : ""}</table>
+  <table><thead><tr><th>Configuration</th><th>Domain</th><th>Total Tests</th><th>P1 Tests</th><th>System</th></tr></thead>
+  <tbody>${configRows || `<tr><td colspan="5" class="muted">${mappings.length ? "Every mapped config has a system assigned in its pool." : "No coverage mappings for selected pools."}</td></tr>`}</tbody>
+  ${configs.length ? `<tfoot><tr><td>Total</td><td></td><td>${totalTests}</td><td>${totalP1Tests}</td><td></td></tr></tfoot>` : ""}</table>
 </section>
 </body></html>`;
 }

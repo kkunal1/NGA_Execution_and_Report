@@ -63,6 +63,7 @@ export type UncoveredConfig = {
   config: string;
   domains: { domain: string; testLines: number }[];
   testLines: number;
+  p1TestLines: number;
   mappingCounts: Record<string, number>;
 };
 
@@ -75,13 +76,14 @@ export type UncoveredConfigResult = {
 
 export type ConfigCoverageMappingResult = {
   mapping: ConfigCoverageMapping;
-  lines: { config: string; domain: string }[];
+  lines: { config: string; domain: string; id?: string; p1?: boolean }[];
   covered: Set<string>;
 };
 
 export function aggregateUncoveredConfigs(mappingResults: ConfigCoverageMappingResult[]): UncoveredConfig[] {
   const mappings = mappingResults.map((result) => result.mapping);
   const byConfig = new Map<string, UncoveredConfig>();
+  const p1IdsByConfig = new Map<string, Set<string>>();
   for (const result of mappingResults) {
     for (const line of result.lines) {
       if (result.covered.has(line.config)) continue;
@@ -89,10 +91,17 @@ export function aggregateUncoveredConfigs(mappingResults: ConfigCoverageMappingR
         config: line.config,
         domains: [],
         testLines: 0,
+        p1TestLines: 0,
         mappingCounts: Object.fromEntries(mappings.map((mapping) => [mapping.poolAlias, 0])),
       };
       entry.testLines += 1;
       entry.mappingCounts[result.mapping.poolAlias] += 1;
+      if (line.p1 && line.id) {
+        const p1Ids = p1IdsByConfig.get(line.config) ?? new Set<string>();
+        p1Ids.add(line.id.toLowerCase());
+        p1IdsByConfig.set(line.config, p1Ids);
+        entry.p1TestLines = p1Ids.size;
+      }
       const domain = entry.domains.find((candidate) => candidate.domain === line.domain);
       if (domain) domain.testLines += 1;
       else entry.domains.push({ domain: line.domain, testLines: 1 });
@@ -119,11 +128,12 @@ function entityUrl(entity: string) {
   return url;
 }
 
-async function getAllRecords<T>(buildUrl: (skip: number) => URL): Promise<T[]> {
+async function getAllRecords<T>(buildUrl: (skip: number) => URL, requireComplete = false): Promise<T[]> {
   const headers: Record<string, string> = { accept: "application/json", ...await getNgaiAuthHeaders() };
 
   const pageSize = 1000;
   const records: T[] = [];
+  let expectedTotal: number | null = null;
   for (let page = 0; page < 20; page += 1) {
     const response = await undiciRequest(buildUrl(page * pageSize), {
       method: "GET",
@@ -139,29 +149,63 @@ async function getAllRecords<T>(buildUrl: (skip: number) => URL): Promise<T[]> {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw new Error(`Intel NGAi config coverage request failed (${response.statusCode}).`);
     }
-    const payload = JSON.parse(body) as { value?: T[] } | T[];
+    const payload = JSON.parse(body) as { value?: T[]; "@odata.count"?: unknown } | T[];
+    if (requireComplete && !Array.isArray(payload) && (!payload || !Array.isArray(payload.value))) {
+      throw new Error("Config coverage lookup returned an invalid response.");
+    }
+    if (requireComplete && !Array.isArray(payload) && typeof payload["@odata.count"] === "number") {
+      const count = payload["@odata.count"];
+      if (!Number.isSafeInteger(count) || count < 0 || (expectedTotal !== null && count !== expectedTotal)) throw new Error("Config coverage data changed during pagination.");
+      expectedTotal = count;
+    }
     const batch = Array.isArray(payload) ? payload : payload.value ?? [];
     records.push(...batch);
-    if (batch.length < pageSize) break;
+    if (batch.length < pageSize || (expectedTotal !== null && records.length >= expectedTotal)) {
+      if (expectedTotal !== null && records.length !== expectedTotal) throw new Error("Config coverage lookup returned incomplete data.");
+      break;
+    }
+    if (requireComplete && page === 19) throw new Error("P1 tag lookup exceeded the pagination limit.");
   }
   return records;
 }
 
 async function fetchSuiteConfigs(suiteName: string) {
-  const records = await getAllRecords<{ config?: ConfigRef; validationGroup?: { testGroupName?: unknown } | null }>((skip) => {
+  const suiteFilter = `TestSuite/TestSuiteName eq '${suiteName.replace(/'/g, "''")}'`;
+  const [records, taggedRecords] = await Promise.all([getAllRecords<{ testLineId?: unknown; config?: ConfigRef; validationGroup?: { testGroupName?: unknown } | null }>((skip) => {
     const url = entityUrl("TestLine");
-    url.searchParams.set("$filter", `TestSuite/TestSuiteName eq '${suiteName.replace(/'/g, "''")}'`);
+    url.searchParams.set("$filter", suiteFilter);
     url.searchParams.set("$top", "1000");
+    url.searchParams.set("$count", "true");
     if (skip > 0) url.searchParams.set("$skip", String(skip));
+    url.searchParams.set("$orderby", "TestLineId");
     url.searchParams.set("$select", "TestLineId");
     url.searchParams.set("$expand", "Config($select=ConfigName),ValidationGroup($select=TestGroupName)");
     return url;
-  });
+  }, true), getAllRecords<{ testLineId?: unknown }>((skip) => {
+    const url = entityUrl("TestLine");
+    url.searchParams.set("$filter", `${suiteFilter} and LatestTestLineTag/any(tag: tag/Tag eq 'P1')`);
+    url.searchParams.set("$top", "1000");
+    url.searchParams.set("$count", "true");
+    if (skip > 0) url.searchParams.set("$skip", String(skip));
+    url.searchParams.set("$orderby", "TestLineId");
+    url.searchParams.set("$select", "TestLineId");
+    return url;
+  }, true)]);
+  const p1Ids = new Set(taggedRecords.map((record) => {
+    if (typeof record.testLineId !== "string" || !record.testLineId.trim()) throw new Error("P1 tag lookup returned a test line without an ID.");
+    return record.testLineId.trim().toLowerCase();
+  }));
   return records
-    .map((record) => ({
-      config: baseConfig(configNameOf(record.config)),
-      domain: typeof record.validationGroup?.testGroupName === "string" ? record.validationGroup.testGroupName : "Unknown",
-    }))
+    .map((record) => {
+      if (typeof record.testLineId !== "string" || !record.testLineId.trim()) throw new Error("Config coverage lookup returned a test line without an ID.");
+      const id = record.testLineId.trim();
+      return {
+        id,
+        config: baseConfig(configNameOf(record.config)),
+        domain: typeof record.validationGroup?.testGroupName === "string" ? record.validationGroup.testGroupName : "Unknown",
+        p1: p1Ids.has(id.toLowerCase()),
+      };
+    })
     .filter((line) => line.config);
 }
 

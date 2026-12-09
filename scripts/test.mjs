@@ -610,6 +610,60 @@ const uncoveredByPool = aggregateUncoveredConfigs([
   { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[0], lines: [{ config: sharedConfig, domain: "pv_security" }], covered: new Set([sharedConfig]) },
   { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[2], lines: [{ config: sharedConfig, domain: "pv_security" }], covered: new Set() },
 ]);
+const p1Uncovered = aggregateUncoveredConfigs([
+  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[0], lines: [{ id: "P1-1", config: "config-a", domain: "pv_security", p1: true }, { id: "P2-1", config: "config-a", domain: "pv_security", p1: false }, { id: "P1-2", config: "config-covered", domain: "pv_memory", p1: true }], covered: new Set(["config-covered"]) },
+  { mapping: DEFAULT_CONFIG_COVERAGE_MAPPINGS[1], lines: [{ id: "p1-1", config: "config-a", domain: "pv_security", p1: true }, { id: "P1-3", config: "config-a", domain: "pv_memory", p1: true }, { id: "P2-2", config: "config-b", domain: "pv_memory", p1: false }], covered: new Set() },
+]);
+assert.equal(p1Uncovered.find((entry) => entry.config === "config-a")?.p1TestLines, 2, "P1 test lines are counted once across mappings");
+assert.equal(p1Uncovered.find((entry) => entry.config === "config-b")?.p1TestLines, 0, "non-P1 test lines do not count as P1");
+assert.ok(!p1Uncovered.some((entry) => entry.config === "config-covered"), "P1 lines with an assigned system stay excluded");
+const coverageP1TestDir = await mkdtemp(path.join(tmpdir(), "nga-coverage-p1-"));
+try {
+  execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { createServer } from "node:http";
+    let tagQueries = 0, incomplete = false;
+    const server = createServer((request, response) => {
+      const url = new URL(request.url, "http://127.0.0.1");
+      response.setHeader("content-type", "application/json");
+      if (url.pathname.endsWith("/Station")) {
+        response.end(JSON.stringify({ value: [{ config: { configName: "Covered-PD013-002" } }] }));
+      } else if (url.pathname.endsWith("/TestLine")) {
+        const filter = url.searchParams.get("$filter") || "";
+        assert.ok(filter.includes("TestSuite/TestSuiteName eq 'ExampleSuite'"));
+        assert.equal(url.searchParams.get("$count"), "true");
+        if (filter.includes("LatestTestLineTag/any(tag: tag/Tag eq 'P1')")) {
+          tagQueries++;
+          response.end(JSON.stringify({ value: [{ testLineId: "p1-a" }, { testLineId: "p1-covered" }], "@odata.count": incomplete ? 3 : 2 }));
+        } else {
+          response.end(JSON.stringify({ value: [
+            { testLineId: "p1-a", config: { configName: "Example-PD013-001_WINDOWS" }, validationGroup: { testGroupName: "pv_memory" } },
+            { testLineId: "p2-a", config: { configName: "Example-PD013-001" }, validationGroup: { testGroupName: "pv_memory" } },
+            { testLineId: "p1-covered", config: { configName: "Covered-PD013-002" }, validationGroup: { testGroupName: "pv_security" } },
+          ], "@odata.count": 3 }));
+        }
+      } else { response.writeHead(404); response.end("{}"); }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      process.env.NGAI_API_URL = "http://127.0.0.1:" + server.address().port + "/TestRunComposite";
+      process.env.NO_PROXY = "127.0.0.1";
+      process.env.NGAI_PROXY_URL = "";
+      const { savePoolSystemSettings } = await import("./src/lib/pool-system-settings.ts");
+      const { saveConfigCoverageSettings } = await import("./src/lib/config-coverage-settings.ts");
+      const { fetchUncoveredConfigs } = await import("./src/lib/pool-systems.ts");
+      await savePoolSystemSettings(["example-pool"]);
+      await saveConfigCoverageSettings([{ poolName: "example-pool", poolAlias: "example", suiteName: "ExampleSuite" }]);
+      const result = await fetchUncoveredConfigs(["example-pool"]);
+      assert.equal(tagQueries, 1);
+      assert.deepEqual(result.configs.map(({ config, testLines, p1TestLines }) => ({ config, testLines, p1TestLines })), [{ config: "Example-PD013-001", testLines: 2, p1TestLines: 1 }]);
+      incomplete = true;
+      await assert.rejects(fetchUncoveredConfigs(["example-pool"]), /incomplete data/);
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+  `], { env: { ...process.env, NGA_DATA_DIR: coverageP1TestDir, NGAI_API_TOKEN: "", NGAI_COOKIE: "" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+} finally {
+  await rm(coverageP1TestDir, { recursive: true, force: true });
+}
 assert.equal(uncoveredByPool.length, 1, "coverage in B0 must not hide an uncovered config from B2");
 assert.equal(uncoveredByPool[0].mappingCounts[DEFAULT_CONFIG_COVERAGE_MAPPINGS[0].poolAlias], 0);
 assert.equal(uncoveredByPool[0].mappingCounts[DEFAULT_CONFIG_COVERAGE_MAPPINGS[2].poolAlias], 1);

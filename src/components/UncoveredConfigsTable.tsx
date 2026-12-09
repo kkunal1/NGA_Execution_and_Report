@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { P1Config, UncoveredConfig } from "@/lib/pool-systems";
 import type { ConfigCoverageMapping } from "@/lib/config-coverage-settings";
 
+function configArticleId(config: string) {
+  return /^(\d{10,})-/.exec(config)?.[1] ?? null;
+}
+
 function MultiSelectFilter({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (selected: string[]) => void }) {
   const [query, setQuery] = useState("");
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -70,7 +74,10 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
   const [selectedConfigs, setSelectedConfigs] = useState<string[]>([]);
   const [p1Only, setP1Only] = useState(true);
   const [systemFilter, setSystemFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [articleTitles, setArticleTitles] = useState<Record<string, string | null>>({});
+  const titleCache = useRef<Record<string, string>>({});
   const poolSelectionKey = JSON.stringify(selectedPoolNames);
+  const articleIdsKey = [...new Set([...configs, ...p1Configs].map((row) => configArticleId(row.config)).filter((id): id is string => id !== null))].sort().join(",");
 
   useEffect(() => {
     setSelectedDomains([]);
@@ -124,6 +131,38 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
       window.clearInterval(timer);
     };
   }, [selectedPoolNames]);
+
+  useEffect(() => {
+    if (!articleIdsKey) return;
+    const pending = articleIdsKey.split(",").filter((id) => !titleCache.current[id]);
+    if (!pending.length) return;
+    const controller = new AbortController();
+    const loadTitles = async () => {
+      for (let index = 0; index < pending.length; index += 25) {
+        const batch = pending.slice(index, index + 25);
+        const query = new URLSearchParams();
+        batch.forEach((id) => query.append("hsdId", id));
+        try {
+          const response = await fetch(`/api/weekly-report?${query}`, { cache: "no-store", signal: controller.signal });
+          if (!response.ok) throw new Error("HSDES title lookup failed.");
+          const data = await response.json() as { hsdFailureTitles?: Record<string, string> };
+          if (controller.signal.aborted) return;
+          const updates: Record<string, string | null> = {};
+          for (const id of batch) {
+            const title = data.hsdFailureTitles?.[id]?.trim() || null;
+            updates[id] = title;
+            if (title) titleCache.current[id] = title;
+          }
+          setArticleTitles((current) => ({ ...current, ...updates }));
+        } catch {
+          if (controller.signal.aborted) return;
+          setArticleTitles((current) => ({ ...current, ...Object.fromEntries(batch.map((id) => [id, null])) }));
+        }
+      }
+    };
+    void loadTitles();
+    return () => controller.abort();
+  }, [articleIdsKey]);
 
   const availableConfigs: (UncoveredConfig | P1Config)[] = p1Only ? p1Configs : configs;
   const domainOptions = [...new Set(availableConfigs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
@@ -192,7 +231,15 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
             <tbody>
               {filteredConfigs.map((row) => (
                 <tr key={row.config} className="border-t border-[var(--border)] hover:bg-[var(--surface)]">
-                  <td className="px-5 py-2 font-medium text-[var(--text)]">{row.config}</td>
+                  <td className="px-5 py-2 font-medium text-[var(--text)]">
+                    <div className="break-words">{row.config}</div>
+                    {configArticleId(row.config) && (() => {
+                      const id = configArticleId(row.config)!;
+                      const title = articleTitles[id];
+                      return title ? <a href={`https://hsdes.intel.com/appstore/article-one/#/article/${id}`} target="_blank" rel="noopener noreferrer" className="mt-1 block break-words text-xs font-normal text-[var(--text-muted)] hover:text-[var(--accent)] hover:underline">{title}</a>
+                        : <span className="mt-1 block text-xs font-normal text-[var(--text-muted)]">{title === null ? "HSD title unavailable" : "Loading HSD title…"}</span>;
+                    })()}
+                  </td>
                   <td className="px-5 py-2">
                     <div className="flex flex-col gap-0.5">
                       {(row.domains ?? []).map((d) => (

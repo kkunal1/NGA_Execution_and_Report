@@ -91,6 +91,8 @@ Its domain counts include only P1-tagged test lines.
 The system assignment filter can show all, assigned, or unassigned configurations.
 Configurations assigned in some selected pools and unassigned in others appear in both
 filtered views; unknown system status appears only in All.
+Configuration IDs with an HSD prefix show their HSDES article title when the server's
+Kerberos credentials can access it. Title lookup failures do not block the table.
 Clear the checkbox to return to the original list of configurations without systems
 and hide the P1 Tests column.
 The HTML download includes all uncovered configurations for the selected pools and

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRightLeft, Bold, Check, Grip, Italic, List, Palette, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Bold, Check, Grip, Italic, List, Palette, Pencil, Percent, Plus, Trash2 } from "lucide-react";
 import type { CpuBaseLabels, CustomReportTable, TeamPlatformCount, WeeklyReportLink } from "@/lib/weekly-report-settings";
 import { DEFAULT_CPU_ALLOCATION_TITLE, displayCpuAllocationTitle } from "@/lib/weekly-report-display";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT, DEFAULT_WEEKLY_REPORT_SUITES, EXECUTION_SUMMARY_PREVIEW_VALUES } from "@/lib/weekly-report-defaults";
 import type { WeeklyReportCycle } from "@/lib/weekly-report-cycles";
-import { renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "@/lib/execution-summary-format";
+import { addTapeInPercentages, renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "@/lib/execution-summary-format";
 
 type EditableTeamPlatformCount = { id: string; team: string; x1: string; x4: string; extraCounts: string[] };
 type EditableCpuColumn = { id: string; label: string };
@@ -484,6 +484,7 @@ export default function UpdateWeeklyReportPage() {
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("bold")} aria-label="Bold selected text" title="Bold" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Bold className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("italic")} aria-label="Italicize selected text" title="Italic" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Italic className="h-4 w-4" aria-hidden="true" /></button>
               <button type="button" disabled={loading || saving} onMouseDown={preserveSummarySelection} onClick={() => runSummaryCommand("insertUnorderedList")} aria-label="Toggle bullet list" title="Bullet list" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><List className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" disabled={loading || saving || addTapeInPercentages(executionSummaryText) === executionSummaryText} onClick={() => { setExecutionSummaryText(addTapeInPercentages(executionSummaryText)); setSaved(false); }} aria-label="Add TapeIn percentages" title="Add TapeIn percentages beside counts" className="flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-50"><Percent className="h-4 w-4" aria-hidden="true" /></button>
               <div ref={summaryColorPaletteRef} className="relative">
                 <button type="button" aria-label="Text color" aria-expanded={summaryColorPaletteOpen} aria-controls="summary-text-colors" title="Text color" onMouseDown={preserveSummarySelection} onClick={() => setSummaryColorPaletteOpen((open) => !open)} disabled={loading || saving} className="relative flex h-8 w-8 items-center justify-center rounded text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50">
                   <Palette className="h-4 w-4" aria-hidden="true" />
@@ -499,6 +500,7 @@ export default function UpdateWeeklyReportPage() {
               <button type="button" aria-label="Resize execution summary editor" aria-controls="execution-summary-text" title="Drag to resize; use arrow keys for precise sizing" onPointerDown={startSummaryResize} onPointerMove={moveSummaryResize} onPointerUp={stopSummaryResize} onPointerCancel={stopSummaryResize} onLostPointerCapture={stopSummaryResize} onKeyDown={nudgeSummaryResize} disabled={loading || saving} className="absolute bottom-1 right-1 flex h-8 w-8 touch-none cursor-nwse-resize items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"><Grip className="h-4 w-4" aria-hidden="true" /></button>
             </div>
             <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Available tokens: <code>{"{{attemptedPct}}"}</code>, <code>{"{{passedPct}}"}</code>, <code>{"{{failedPct}}"}</code>, <code>{"{{blockedPct}}"}</code>, <code>{"{{plannedCount}}"}</code>, <code>{"{{bkc}}"}</code>, and TapeIn counts <code>{"{{tapeInTotalCount}}"}</code>, <code>{"{{tapeInPassedCount}}"}</code>, <code>{"{{tapeInFailedCount}}"}</code>, <code>{"{{tapeInBlockedCount}}"}</code>, <code>{"{{tapeInNotRunCount}}"}</code>.</p>
+            <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">TapeIn percentages (of total P1-tagged tests): <code>{"{{tapeInPassedPct}}"}</code>, <code>{"{{tapeInFailedPct}}"}</code>, <code>{"{{tapeInBlockedPct}}"}</code>, <code>{"{{tapeInNotRunPct}}"}</code>, <code>{"{{tapeInInProgressPct}}"}</code>.</p>
             <div className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-3 text-sm leading-relaxed text-[var(--text)] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" aria-label="Execution summary preview" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(executionSummaryText, EXECUTION_SUMMARY_PREVIEW_VALUES) }} />
           </div>
         </section>

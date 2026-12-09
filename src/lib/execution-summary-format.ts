@@ -75,11 +75,24 @@ export type ExecutionSummaryMetrics = {
   p1Snapshot?: P1Snapshot;
 };
 
+export function addTapeInPercentages(value: string): string {
+  const statuses = ["Passed", "Failed", "Blocked", "NotRun", "InProgress"];
+  return value.split("\n").map((line) => {
+    let updated = line;
+    for (const status of statuses) {
+      const countToken = `{{tapeIn${status}Count}}`;
+      const percentToken = `{{tapeIn${status}Pct}}`;
+      if (!updated.includes(percentToken)) updated = updated.replace(countToken, `${countToken} (${percentToken})`);
+    }
+    return updated;
+  }).join("\n");
+}
+
 export function executionSummaryValues(metrics: ExecutionSummaryMetrics): Record<string, string> {
   const attempted = metrics.latestPassed + metrics.latestFailed + metrics.latestRerunPendingRunning;
   const yetToAttempt = metrics.latestYetToAttempt ?? metrics.latestNotRun;
   const count = (value: number) => value.toLocaleString("en-US");
-  const percentage = (value: number) => metrics.planned ? `${(value / metrics.planned * 100).toFixed(1).replace(/\.0$/, "")}%` : "0%";
+  const percentage = (value: number, total = metrics.planned) => total ? `${(value / total * 100).toFixed(1).replace(/\.0$/, "")}%` : "0%";
   const tapeIn = metrics.p1Snapshot?.domains.reduce((total, domain) => ({
     total: total.total + domain.total,
     passed: total.passed + domain.passed,
@@ -89,6 +102,7 @@ export function executionSummaryValues(metrics: ExecutionSummaryMetrics): Record
     notRun: total.notRun + domain.notRun,
   }), { total: 0, passed: 0, failed: 0, blocked: 0, inProgress: 0, notRun: 0 });
   const tapeInCount = (value: number | undefined) => value === undefined ? "N/A" : count(value);
+  const tapeInPercentage = (value: number | undefined) => value === undefined || !tapeIn ? "N/A" : percentage(value, tapeIn.total);
   return {
     attemptedPct: percentage(attempted), attemptedCount: count(attempted),
     passedPct: percentage(metrics.latestPassed), passedCount: count(metrics.latestPassed),
@@ -103,6 +117,11 @@ export function executionSummaryValues(metrics: ExecutionSummaryMetrics): Record
     tapeInBlockedCount: tapeInCount(tapeIn?.blocked),
     tapeInNotRunCount: tapeInCount(tapeIn?.notRun),
     tapeInInProgressCount: tapeInCount(tapeIn?.inProgress),
+    tapeInPassedPct: tapeInPercentage(tapeIn?.passed),
+    tapeInFailedPct: tapeInPercentage(tapeIn?.failed),
+    tapeInBlockedPct: tapeInPercentage(tapeIn?.blocked),
+    tapeInNotRunPct: tapeInPercentage(tapeIn?.notRun),
+    tapeInInProgressPct: tapeInPercentage(tapeIn?.inProgress),
   };
 }
 

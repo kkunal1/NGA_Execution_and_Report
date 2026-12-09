@@ -29,7 +29,7 @@ import { B0_SUITES, B2_SUITES, isSuiteSelectedForProfile } from "../src/lib/exec
 import { getAutoRefreshSuites, getCycleRefreshSchedule, isCycleAutoRefreshEnabled, isOvernightRefreshPause, mergeRefreshSuites, normalizeAutoRefreshByCycle, validateRefreshInterval, validateRefreshIntervals } from "../src/lib/refresh-settings.ts";
 import { runServerNGAiRefreshCheck } from "../src/lib/server-ngai-refresh-scheduler.ts";
 import { buildReportFilename } from "../src/lib/report-filename.ts";
-import { executionSummaryValues, renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "../src/lib/execution-summary-format.ts";
+import { addTapeInPercentages, executionSummaryValues, renderExecutionSummaryHtml, serializeExecutionSummaryEditor } from "../src/lib/execution-summary-format.ts";
 import { fetchCurrentP1Snapshot } from "../src/lib/weekly-report-service.ts";
 import { DEFAULT_EXECUTION_SUMMARY_TEXT } from "../src/lib/weekly-report-defaults.ts";
 import { renderReportHtml } from "../src/lib/report-html.ts";
@@ -579,6 +579,23 @@ assert.equal(tapeInValues.tapeInPassedCount, "228");
 assert.equal(tapeInValues.tapeInFailedCount, "42");
 assert.equal(tapeInValues.tapeInBlockedCount, "3");
 assert.equal(tapeInValues.tapeInNotRunCount, "117");
+assert.equal(tapeInValues.tapeInPassedPct, "57.9%");
+assert.equal(tapeInValues.tapeInFailedPct, "10.7%");
+assert.equal(tapeInValues.tapeInBlockedPct, "0.8%");
+assert.equal(tapeInValues.tapeInNotRunPct, "29.7%");
+assert.equal(tapeInValues.tapeInInProgressPct, "1%");
+const tapeInCounts = "- **{{color:#00a050}}{{tapeInPassedCount}} passed{{/color}}**, {{tapeInFailedCount}} failed and {{tapeInBlockedCount}} blocked";
+const countsWithPercentages = addTapeInPercentages(tapeInCounts);
+assert.equal(countsWithPercentages, "- **{{color:#00a050}}{{tapeInPassedCount}} ({{tapeInPassedPct}}) passed{{/color}}**, {{tapeInFailedCount}} ({{tapeInFailedPct}}) failed and {{tapeInBlockedCount}} ({{tapeInBlockedPct}}) blocked");
+assert.equal(addTapeInPercentages(countsWithPercentages), countsWithPercentages, "adding TapeIn percentages is idempotent");
+assert.equal(addTapeInPercentages("{{tapeInNotRunCount}} {{tapeInNotRunPct}}"), "{{tapeInNotRunCount}} {{tapeInNotRunPct}}", "existing percentages are not duplicated");
+assert.equal(summaryValues.tapeInPassedPct, "N/A", "missing P1 snapshots do not appear as zero percentages");
+const emptyTapeInValues = executionSummaryValues({ planned: 100, latestPassed: 0, latestFailed: 0, latestRerunPendingRunning: 0, blockedLines: 0, latestNotRun: 100, runningBkc: "BKC", p1Snapshot: { suite: "TapeIn", tagCapturedAt: "now", statusCapturedAt: "now", stale: false, domains: [] } });
+assert.equal(emptyTapeInValues.tapeInPassedPct, "0%", "zero P1 total does not cause division by zero");
+const tapeInPercentHtml = renderExecutionSummaryHtml("{{tapeInPassedCount}} ({{tapeInPassedPct}}) passed, {{tapeInFailedPct}} failed, {{tapeInBlockedPct}} blocked", tapeInValues);
+assert.match(tapeInPercentHtml, /<span style="color:#087a50">57\.9%<\/span>/, "TapeIn passed percentage is green");
+assert.match(tapeInPercentHtml, /<span style="color:#bb3846">10\.7%<\/span>/, "TapeIn failed percentage is red");
+assert.match(tapeInPercentHtml, /<span style="color:#aa5420">0\.8%<\/span>/, "TapeIn blocked percentage is amber");
 const tapeInStatusHtml = renderExecutionSummaryHtml("{{tapeInPassedCount}} {{tapeInFailedCount}} {{tapeInBlockedCount}} {{tapeInNotRunCount}}", tapeInValues);
 assert.match(tapeInStatusHtml, /<span style="color:#087a50">228<\/span>/, "TapeIn passed count uses green");
 assert.match(tapeInStatusHtml, /<span style="color:#bb3846">42<\/span>/, "TapeIn failed count uses red");
@@ -1123,6 +1140,9 @@ const p1EmailHtml = renderWeeklyReportEmailHtml({
   cpuAllocationEnabled: false,
   links: [{ label: "PV VV Execution Summary Dashboard", url: "https://example.com/dashboard" }],
 });
+const p1PercentEmail = renderWeeklyReportEmailHtml({ ...reportWithP1Status, executionSummaryText: "- {{tapeInPassedCount}} ({{tapeInPassedPct}}) passed; {{tapeInNotRunCount}} ({{tapeInNotRunPct}}) not run" });
+assert.match(p1PercentEmail, /<span style="color:#087a50">0%<\/span>/, "email resolves the P1 passed percentage");
+assert.match(p1PercentEmail, /<span style="color:#9a6313">100%<\/span>/, "email resolves the P1 not-run percentage against the P1 total");
 const p1HeadingPosition = p1EmailHtml.indexOf("DMR-AP2 A1 Tape-In VV Test Status");
 const emailLinksPosition = p1EmailHtml.indexOf(">Links</h2>");
 assert.ok(emailLinksPosition > p1EmailHtml.indexOf("Execution Summary") && emailLinksPosition < p1HeadingPosition, "Links render between Execution Summary and the P1 table");

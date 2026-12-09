@@ -110,6 +110,8 @@ The sidebar group contains these pages:
   BKC, summary text, email subject, CPU allocation, links, and custom tables. Save the
   changes for that cycle. Email subject templates must contain `{{reportDay}}`. Tables
   and CPU allocation can be moved between cycles.
+  The summary editor can add TapeIn percentage tokens beside existing TapeIn counts;
+  percentages use the total P1-tagged test count and show `N/A` without a P1 snapshot.
 - **Send Report Over Email**: create or load a report first, then return to this page in
   the same browser session. Enter the sender, recipient(s), and your mail password. The
   password is used for that send only and is not saved by the app; sending uses secure

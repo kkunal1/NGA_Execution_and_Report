@@ -23,5 +23,10 @@ export const EXECUTION_SUMMARY_PREVIEW_VALUES: Record<string, string> = {
 	tapeInBlockedCount: "3",
 	tapeInNotRunCount: "117",
 	tapeInInProgressCount: "4",
+	tapeInPassedPct: "57.9%",
+	tapeInFailedPct: "10.7%",
+	tapeInBlockedPct: "0.8%",
+	tapeInNotRunPct: "29.7%",
+	tapeInInProgressPct: "1%",
 	bkc: "BKC#46",
 };

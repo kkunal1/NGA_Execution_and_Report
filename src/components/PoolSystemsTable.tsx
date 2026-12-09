@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PoolSystem } from "@/lib/pool-systems";
 
 export const isRunning = (status: string) => status.toLowerCase().startsWith("run");
@@ -18,7 +18,6 @@ export default function PoolSystemsTable({ onSelectedPoolNamesChange }: { onSele
   const [systems, setSystems] = useState<PoolSystem[]>([]);
   const [poolNames, setPoolNames] = useState<string[]>([]);
   const [selectedPoolNames, setSelectedPoolNames] = useState<string[]>([]);
-  const configuredPoolNames = useRef<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [configFilter, setConfigFilter] = useState("");
@@ -27,7 +26,7 @@ export default function PoolSystemsTable({ onSelectedPoolNamesChange }: { onSele
   const [activityFilter, setActivityFilter] = useState("");
   const [notesFilter, setNotesFilter] = useState("");
   const hasFilters = Boolean(configFilter || systemFilter || statusFilter || activityFilter || notesFilter)
-    || (poolNames.length > 0 && selectedPoolNames.length !== poolNames.length);
+    || selectedPoolNames.length > 0;
 
   const activityOptions = useMemo(
     () => [...new Set(systems.map((system) => system.activity || "—"))].sort((a, b) => a.localeCompare(b)),
@@ -53,7 +52,7 @@ export default function PoolSystemsTable({ onSelectedPoolNamesChange }: { onSele
     setStatusFilter("");
     setActivityFilter("");
     setNotesFilter("");
-    setSelectedPoolNames(poolNames);
+    setSelectedPoolNames([]);
   };
 
   const configGroups = useMemo(() => {
@@ -72,23 +71,18 @@ export default function PoolSystemsTable({ onSelectedPoolNamesChange }: { onSele
     let cancelled = false;
     const load = async () => {
       try {
-        const query = new URLSearchParams();
-        if (configuredPoolNames.current.length) {
-          query.set("filterPools", "1");
-          selectedPoolNames.forEach((poolName) => query.append("poolName", poolName));
-        }
+        const query = new URLSearchParams({ filterPools: "1" });
+        selectedPoolNames.forEach((poolName) => query.append("poolName", poolName));
         const response = await fetch(`/api/pool-systems${query.size ? `?${query}` : ""}`, { cache: "no-store" });
         const data = (await response.json()) as { systems?: PoolSystem[]; poolNames?: string[]; error?: string };
         if (!response.ok) throw new Error(data.error ?? "Could not load pool systems.");
         if (!cancelled) {
           const nextPoolNames = data.poolNames ?? [];
-          const previousNames = new Set(configuredPoolNames.current.map((name) => name.toLowerCase()));
           setSelectedPoolNames((current) => {
             const selected = new Set(current.map((name) => name.toLowerCase()));
-            const next = nextPoolNames.filter((name) => selected.has(name.toLowerCase()) || !previousNames.has(name.toLowerCase()));
+            const next = nextPoolNames.filter((name) => selected.has(name.toLowerCase()));
             return next.length === current.length && next.every((name, index) => name === current[index]) ? current : next;
           });
-          configuredPoolNames.current = nextPoolNames;
           setSystems(data.systems ?? []);
           setPoolNames(nextPoolNames);
           setError(null);

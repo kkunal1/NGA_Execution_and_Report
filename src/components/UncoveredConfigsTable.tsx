@@ -178,7 +178,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                 <th className="px-5 py-3 font-semibold">Configuration</th>
                 <th className="px-5 py-3 font-semibold">Domain</th>
                 <th className="px-5 py-3 font-semibold">Total Tests</th>
-                <th className="px-5 py-3 font-semibold">P1 Tests</th>
+                {p1Only && <th className="px-5 py-3 font-semibold">P1 Tests</th>}
                 <th className="px-5 py-3 font-semibold">System</th>
               </tr>
             </thead>
@@ -197,7 +197,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                     </div>
                   </td>
                   <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.testLines}</td>
-                  <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.p1TestLines}</td>
+                  {p1Only && <td className="px-5 py-2 tabular-nums text-[var(--text)]">{row.p1TestLines}</td>}
                   <td className="px-5 py-2">
                     {"assignedPools" in row && (row.assignedPools.length > 0 || row.unknownPools.length > 0) ? (
                       <div>
@@ -209,12 +209,12 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
                   </td>
                 </tr>
               ))}
-              {filteredConfigs.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-[var(--text-muted)]">{availableConfigs.length ? "No configurations match the selected filters." : p1Only ? "No P1-tagged configurations found in the selected pools." : "Every mapped config has a system assigned in its pool."}</td></tr>}
+              {filteredConfigs.length === 0 && <tr><td colSpan={p1Only ? 5 : 4} className="px-5 py-8 text-center text-[var(--text-muted)]">{availableConfigs.length ? "No configurations match the selected filters." : p1Only ? "No P1-tagged configurations found in the selected pools." : "Every mapped config has a system assigned in its pool."}</td></tr>}
               <tr className="border-t-2 border-[var(--border)] bg-[var(--surface)] font-semibold text-[var(--text)]">
                 <td className="px-5 py-2">Total</td>
                 <td className="px-5 py-2" />
                 <td className="px-5 py-2 tabular-nums">{totalTests}</td>
-                <td className="px-5 py-2 tabular-nums">{totalP1Tests}</td>
+                {p1Only && <td className="px-5 py-2 tabular-nums">{totalP1Tests}</td>}
                 <td className="px-5 py-2" />
               </tr>
             </tbody>

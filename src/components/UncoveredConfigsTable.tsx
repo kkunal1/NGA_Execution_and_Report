@@ -69,6 +69,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
   const [selectedConfigs, setSelectedConfigs] = useState<string[]>([]);
   const [p1Only, setP1Only] = useState(true);
+  const [systemFilter, setSystemFilter] = useState<"all" | "assigned" | "unassigned">("all");
   const poolSelectionKey = JSON.stringify(selectedPoolNames);
 
   useEffect(() => {
@@ -128,6 +129,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
   const domainOptions = [...new Set(availableConfigs.flatMap((row) => row.domains.map((domain) => domain.domain)))].sort((left, right) => left.localeCompare(right));
   const configOptions = availableConfigs.map((row) => row.config).sort((left, right) => left.localeCompare(right));
   const filteredConfigs = availableConfigs.filter((row) =>
+    (systemFilter === "all" || !p1Only || ("assignedPools" in row && (systemFilter === "assigned" ? row.assignedPools.length > 0 : row.unassignedPools.length > 0))) &&
     (selectedConfigs.length === 0 || selectedConfigs.includes(row.config)) &&
     (selectedDomains.length === 0 || row.domains.some((domain) => selectedDomains.includes(domain.domain)))
   );
@@ -144,7 +146,7 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
           </p>
         </div>
         <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-semibold tabular-nums text-red-700">
-          {selectedDomains.length || selectedConfigs.length ? `${filteredConfigs.length} / ${availableConfigs.length}` : availableConfigs.length} configs
+          {selectedDomains.length || selectedConfigs.length || (p1Only && systemFilter !== "all") ? `${filteredConfigs.length} / ${availableConfigs.length}` : availableConfigs.length} configs
         </span>
       </div>
 
@@ -164,9 +166,14 @@ export default function UncoveredConfigsTable({ selectedPoolNames }: { selectedP
           <MultiSelectFilter label="Domain" options={domainOptions} selected={selectedDomains} onChange={setSelectedDomains} />
           <MultiSelectFilter label="Configuration" options={configOptions} selected={selectedConfigs} onChange={setSelectedConfigs} />
           <label className="inline-flex items-center gap-2 text-sm text-[var(--text)]">
-            <input type="checkbox" checked={p1Only} onChange={(event) => { setP1Only(event.target.checked); setSelectedDomains([]); setSelectedConfigs([]); }} className="h-4 w-4 accent-[var(--accent)]" />
+            <input type="checkbox" checked={p1Only} onChange={(event) => { setP1Only(event.target.checked); setSystemFilter("all"); setSelectedDomains([]); setSelectedConfigs([]); }} className="h-4 w-4 accent-[var(--accent)]" />
             P1 tagged only
           </label>
+          {p1Only && <select aria-label="System assignment" value={systemFilter} onChange={(event) => setSystemFilter(event.target.value as "all" | "assigned" | "unassigned")} className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]">
+            <option value="all">All</option>
+            <option value="assigned">System Assigned</option>
+            <option value="unassigned">No System Assigned</option>
+          </select>}
           <span className="text-xs text-[var(--text-muted)]" role="status">Showing {filteredConfigs.length} of {availableConfigs.length} configs</span>
         </div>
       )}

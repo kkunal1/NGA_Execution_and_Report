@@ -88,6 +88,9 @@ mappings in Settings first; each mapping's pool name must match a configured poo
 The configurations table defaults to **P1 tagged only**, showing configurations with or
 without systems and distinct P1-tagged test-line counts across the selected mappings.
 Its domain counts include only P1-tagged test lines.
+The system assignment filter can show all, assigned, or unassigned configurations.
+Configurations assigned in some selected pools and unassigned in others appear in both
+filtered views; unknown system status appears only in All.
 Clear the checkbox to return to the original list of configurations without systems
 and hide the P1 Tests column.
 The HTML download includes all uncovered configurations for the selected pools and

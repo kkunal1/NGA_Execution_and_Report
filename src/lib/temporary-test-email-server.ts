@@ -3,6 +3,26 @@ import path from "node:path";
 
 const AP2_TAB_ID = "f0c0d2e1dbcc49da8d614fbd73df5757";
 
+function snapshotPathForCycle(cycleId: string) {
+  if (cycleId === "b0") return path.join(process.cwd(), "data", "latest-b0.json");
+  if (cycleId === "b2") return path.join(process.cwd(), "data", "latest-b2.json");
+  if (cycleId === AP2_TAB_ID) return path.join(process.cwd(), "data", "execution-tab-data", AP2_TAB_ID + ".json");
+  return path.join(process.cwd(), "data", "execution-tab-data", cycleId + ".json");
+}
+
+function normalizeCycleName(cycleId: string) {
+  if (cycleId === "b0") return "DMR AP1 PV B0 Execution";
+  if (cycleId === "b2") return "DMR AP1 PV B2 Execution";
+  if (cycleId === AP2_TAB_ID) return "DMR AP2 VV A0 Execution";
+  try {
+    const tabs = JSON.parse(readFileSync(path.join(process.cwd(), "data", "execution-tabs.json"), "utf8")) as Array<{ id?: unknown; name?: unknown }>;
+    const tab = tabs.find((item) => item.id === cycleId);
+    return typeof tab?.name === "string" ? tab.name : "Selected Execution Cycle";
+  } catch {
+    return "Selected Execution Cycle";
+  }
+}
+
 type SnapshotRow = { bucket?: unknown; domain?: unknown };
 type P1Domain = { domain?: unknown; total?: unknown; passed?: unknown; failed?: unknown; blocked?: unknown; inProgress?: unknown; notRun?: unknown };
 
@@ -53,11 +73,11 @@ function reportTable(headers: string[], rows: (string | number)[][], options?: {
   return parts.join("");
 }
 
-export function renderTemporaryTestEmailAttachmentServer(): string {
+export function renderTemporaryTestEmailAttachmentServer(cycleId = AP2_TAB_ID): string {
   const fallback = readFileSync(path.join(process.cwd(), "dummy_report", "ap2-vv-report-preview.html"), "utf8");
 
   try {
-    const snapshot = JSON.parse(readFileSync(path.join(process.cwd(), "data", "execution-tab-data", AP2_TAB_ID + ".json"), "utf8")) as {
+    const snapshot = JSON.parse(readFileSync(snapshotPathForCycle(cycleId), "utf8")) as {
       run?: { meta?: { reportedTotal?: unknown; capturedAt?: unknown }; rows?: unknown; p1Snapshot?: { domains?: unknown } } | null;
     };
     const run = snapshot.run;
@@ -124,8 +144,14 @@ export function renderTemporaryTestEmailAttachmentServer(): string {
   }
 }
 
-export function renderTemporaryTestEmailBodyServer(): string {
-  const snapshot = JSON.parse(readFileSync(path.join(process.cwd(), "data", "execution-tab-data", AP2_TAB_ID + ".json"), "utf8")) as {
+export function renderTemporaryTestEmailBodyServer(cycleId = AP2_TAB_ID): string {
+  let snapshotText: string;
+  try {
+    snapshotText = readFileSync(snapshotPathForCycle(cycleId), "utf8");
+  } catch {
+    snapshotText = readFileSync(snapshotPathForCycle(AP2_TAB_ID), "utf8");
+  }
+  const snapshot = JSON.parse(snapshotText) as {
     run?: {
       meta?: { reportedTotal?: unknown; capturedAt?: unknown };
       rows?: Array<{ bucket?: unknown; domain?: unknown; configName?: unknown; rerunIndex?: unknown; state?: unknown; abortStep?: unknown; bucketName?: unknown }>;
@@ -156,6 +182,7 @@ export function renderTemporaryTestEmailBodyServer(): string {
   const attempted = passed + failed + blocked + inProgress;
   const reruns = rows.filter((row) => numeric(row.rerunIndex) > 0).length;
   const capture = formatIST(run?.meta?.capturedAt);
+  const cycleName = normalizeCycleName(cycleId);
 
   const domainRows = (Array.isArray(summary?.byDomain) ? summary.byDomain : []).map((item) => ({
     name: formatDomain(item.domain),
@@ -213,11 +240,19 @@ export function renderTemporaryTestEmailBodyServer(): string {
   const priorityRows = priorityFailures.map((item) => [item.name, item.failed, item.passed]);
   priorityRows.push(["Grand Total", failed, passed]);
   const priorityTable = reportTable(["Validation Group", "Failed", "Passed"], priorityRows, { numericColumns: [1, 2], totalRow: true });
-  const executionSummaryTable = reportTable(
-    ["Execution Attempted", "Passed", "Failed", "Blocked", "Not Run"],
-    [[attempted + " / " + total + " (" + formatPercent(attempted, total) + ")", passed + " (" + formatPercent(passed, total) + ")", failed + " (" + formatPercent(failed, total) + ")", blocked + " (" + formatPercent(blocked, total) + ")", notRun + " (" + formatPercent(notRun, total) + ")"]],
-    { numericColumns: [0, 1, 2, 3, 4] },
-  );
+  const executionSummaryTable = '<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #aebfd0;font-size:10px;font-family:Arial,sans-serif;margin:8px 0 14px"><thead><tr>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Execution Attempted</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Passed</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Failed</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Blocked</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Not Run</th>'
+    + '</tr></thead><tbody><tr>'
+    + '<td bgcolor="#fff" style="border:1px solid #cbd7e2;padding:7px;color:#263d43;font-weight:bold">' + attempted + ' / ' + total + ' (' + formatPercent(attempted, total) + ')</td>'
+    + '<td bgcolor="#edf8f1" style="border:1px solid #cbd7e2;padding:7px;color:#147d59;font-weight:bold">' + passed + ' (' + formatPercent(passed, total) + ')</td>'
+    + '<td bgcolor="#fff0f1" style="border:1px solid #cbd7e2;padding:7px;color:#c62828;font-weight:bold">' + failed + ' (' + formatPercent(failed, total) + ')</td>'
+    + '<td bgcolor="#fff7e8" style="border:1px solid #cbd7e2;padding:7px;color:#a75c13;font-weight:bold">' + blocked + ' (' + formatPercent(blocked, total) + ')</td>'
+    + '<td bgcolor="#f4f6f7" style="border:1px solid #cbd7e2;padding:7px;color:#536d7d;font-weight:bold">' + notRun + ' (' + formatPercent(notRun, total) + ')</td>'
+    + '</tr></tbody></table>';
 
   const abortedRows = rows.filter((row) => typeof row.state === "string" && row.state.toLowerCase() === "aborted");
   const abortCounts = new Map<string, number>();
@@ -232,15 +267,16 @@ export function renderTemporaryTestEmailBodyServer(): string {
 
   const parts: string[] = [];
   parts.push('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DMR AP2 VV A0 Execution Report</title></head><body style="margin:0;padding:18px 22px;color:#263d43;font-family:Arial,sans-serif;font-size:12px;line-height:1.45;background:#fff">');
-  parts.push("<p>Hi All,</p><p>Please find the <strong>DMR DMR-AP2_VV_A0 - Execution summary</strong></p>");
+  parts.push("<p>Hi All,</p><p>Please find the <strong>" + escapeHtml(cycleName) + " - Execution summary</strong></p>");
   parts.push('<p><strong>Window:</strong> latest saved snapshot &nbsp;|&nbsp; <strong>Snapshot captured:</strong> ' + escapeHtml(capture) + "</p>");
-  parts.push('<p style="margin:12px 0;padding:7px 9px;background:#fff2a8;color:#263d43;font-weight:bold">NOTE: This report uses the latest saved AP2 execution snapshot. Live refresh was unavailable when this layout was generated.</p>');
+  parts.push('<p style="margin:12px 0;padding:7px 9px;background:#fff2a8;color:#263d43;font-weight:bold">NOTE: This report uses the latest saved execution snapshot for the selected cycle.</p>');
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Execution Summary - All configs</h2>' + executionSummaryTable);
   parts.push("<ul style=\"margin:8px 0 14px;padding-left:18px\"><li>" + domainRows.length + " validation groups are represented in the saved snapshot.</li><li>" + reruns + " latest test lines have rerun index greater than zero.</li><li>" + failed + " test lines failed and " + blocked + " test lines are blocked.</li></ul>");
-  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Reference Links</h2><p>DMR AP2 VV execution report: <a href="http://127.0.0.1:3000/execution/custom/' + AP2_TAB_ID + '" style="color:#0563c1">Open execution dashboard</a></p>');
+  const dashboardPath = cycleId === "b0" ? "/execution/b0" : cycleId === "b2" ? "/execution/b2" : "/execution/custom/" + cycleId;
+  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Reference Links</h2><p>' + escapeHtml(cycleName) + ': <a href="http://127.0.0.1:3000' + dashboardPath + '" style="color:#0563c1">Open execution dashboard</a></p>');
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Reruns in Report Time Window</h2><p>Counts below reflect rerun entries available in the latest saved AP2 snapshot.</p><h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Reruns by Domain</h3>' + byDomainTable + '<h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Reruns by Config</h3>' + configTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Overall Stage-wise / Validation Group-wise Failure Breakdown - All configs</h2>' + byDomainTable);
-  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Issues Observed in DMR-AP2_VV_A0 VV Runs - VV configs only</h2>' + abortTable);
+  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Issues Observed in ' + escapeHtml(cycleName) + ' Runs</h2>' + abortTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">P1 Test Lines Executed in the Last 12 hrs - All configs</h2><p>P1-tagged test status from the latest saved AP2 P1 snapshot.</p>' + p1Table);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Priority Totals and Failed Tests by Domain</h2>' + priorityTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Selected Scope Test Lines - By Priority and Domain</h2><p>Results shown for P1 1-13 scope are not a separate live query. Domain and status counts use the latest saved snapshot.</p>' + configTable);

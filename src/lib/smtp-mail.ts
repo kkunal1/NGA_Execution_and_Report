@@ -1,8 +1,7 @@
 import { createTransport } from "nodemailer";
 import type { WeeklyReport } from "./weekly-report";
 import { renderWeeklyReportEmailHtml, weeklyReportEmailFilename, weeklyReportEmailSignatureText, weeklyReportEmailSubject } from "./weekly-report-email";
-import { TEMPORARY_EMAIL_FILENAME, TEMPORARY_EMAIL_SUBJECT } from "./temporary-test-email";
-import { renderTemporaryTestEmailAttachmentServer, renderTemporaryTestEmailBodyServer } from "./temporary-test-email-server";
+import { renderTemporaryTestEmailBodyServer } from "./temporary-test-email-server";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REPORT_COPY_EMAIL = "krishna.kunal@intel.com";
@@ -67,7 +66,7 @@ export async function sendWeeklySmtpReport(senderEmail: string, password: string
   }
 }
 
-export async function sendTemporaryTestEmail(senderEmail: string, password: string, recipientInput: string) {
+export async function sendTemporaryTestEmail(senderEmail: string, password: string, recipientInput: string, cycleId = "f0c0d2e1dbcc49da8d614fbd73df5757") {
   const sender = senderEmail.trim();
   const recipients = parseEmailAddressList(recipientInput, "recipient", true);
   const host = process.env.MAIL_SMTP_HOST?.trim() || "SMTPAUTH.INTEL.COM";
@@ -76,8 +75,11 @@ export async function sendTemporaryTestEmail(senderEmail: string, password: stri
   if (!password.trim()) throw new Error("Enter your SMTP password.");
   if (recipients.length !== 1) throw new Error("Enter exactly one test recipient.");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MAIL_SMTP_PORT must be a valid port number.");
-  const html = renderTemporaryTestEmailBodyServer();
-  const attachmentHtml = renderTemporaryTestEmailAttachmentServer();
+  const cycleName = cycleId === "b0" ? "DMR AP1 PV B0 Execution" : cycleId === "b2" ? "DMR AP1 PV B2 Execution" : cycleId === "f0c0d2e1dbcc49da8d614fbd73df5757" ? "DMR AP2 VV A0 Execution" : "DMR Selected Execution Cycle";
+  const subject = `[TEST] ${cycleName} Report Layout`;
+  const filename = `TEST ${cycleName} Report.html`;
+  const html = renderTemporaryTestEmailBodyServer(cycleId);
+  const attachmentHtml = html;
   const transporter = createTransport({
     host, port, secure: false, requireTLS: true,
     auth: { user: sender, pass: password },
@@ -88,13 +90,13 @@ export async function sendTemporaryTestEmail(senderEmail: string, password: stri
     const result = await transporter.sendMail({
       from: sender,
       to: recipients[0],
-      subject: TEMPORARY_EMAIL_SUBJECT,
+      subject,
       text: "TEST EMAIL - AP2 execution report layout. The formatted report is included below and attached. Report values are from the latest saved AP2 snapshot.",
       html,
-      attachments: [{ filename: TEMPORARY_EMAIL_FILENAME, content: attachmentHtml, contentType: "text/html; charset=utf-8" }],
+      attachments: [{ filename, content: attachmentHtml, contentType: "text/html; charset=utf-8" }],
     });
     if (!result.accepted.length) throw new Error("The SMTP server did not accept the test message.");
-    return { sentTo: recipients[0], filename: TEMPORARY_EMAIL_FILENAME };
+    return { sentTo: recipients[0], filename };
   } finally {
     transporter.close();
   }

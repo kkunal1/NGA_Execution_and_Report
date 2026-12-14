@@ -61,7 +61,7 @@ def send_email(
             smtp.sendmail(sender, recipient_list, msg.as_string())
 
 
-# if __name__ == '__main__':
+if __name__ == '__main__':
 
-#     send_email(sender='xpiv-telemetry@intel.com', subject='Test Email',
-#                email_body=' Testing account access to send mail')
+    send_email(sender='krishna.kunal@intel.com', subject='Test Email',
+               email_body=' Testing account access to send mail')

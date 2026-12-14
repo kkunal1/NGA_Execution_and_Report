@@ -1,7 +1,8 @@
 import { createTransport } from "nodemailer";
 import type { WeeklyReport } from "./weekly-report";
 import { renderWeeklyReportEmailHtml, weeklyReportEmailFilename, weeklyReportEmailSignatureText, weeklyReportEmailSubject } from "./weekly-report-email";
-import { renderTemporaryTestEmail, TEMPORARY_EMAIL_FILENAME, TEMPORARY_EMAIL_SUBJECT } from "./temporary-test-email";
+import { TEMPORARY_EMAIL_FILENAME, TEMPORARY_EMAIL_SUBJECT } from "./temporary-test-email";
+import { renderTemporaryTestEmailAttachmentServer, renderTemporaryTestEmailBodyServer } from "./temporary-test-email-server";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REPORT_COPY_EMAIL = "krishna.kunal@intel.com";
@@ -75,7 +76,8 @@ export async function sendTemporaryTestEmail(senderEmail: string, password: stri
   if (!password.trim()) throw new Error("Enter your SMTP password.");
   if (recipients.length !== 1) throw new Error("Enter exactly one test recipient.");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MAIL_SMTP_PORT must be a valid port number.");
-  const html = renderTemporaryTestEmail();
+  const html = renderTemporaryTestEmailBodyServer();
+  const attachmentHtml = renderTemporaryTestEmailAttachmentServer();
   const transporter = createTransport({
     host, port, secure: false, requireTLS: true,
     auth: { user: sender, pass: password },
@@ -87,9 +89,9 @@ export async function sendTemporaryTestEmail(senderEmail: string, password: stri
       from: sender,
       to: recipients[0],
       subject: TEMPORARY_EMAIL_SUBJECT,
-      text: "TEST EMAIL - illustrative dummy report data only. The formatted report is included below and attached.",
+      text: "TEST EMAIL - AP2 execution report layout. The formatted report is included below and attached. Report values are from the latest saved AP2 snapshot.",
       html,
-      attachments: [{ filename: TEMPORARY_EMAIL_FILENAME, content: html, contentType: "text/html; charset=utf-8" }],
+      attachments: [{ filename: TEMPORARY_EMAIL_FILENAME, content: attachmentHtml, contentType: "text/html; charset=utf-8" }],
     });
     if (!result.accepted.length) throw new Error("The SMTP server did not accept the test message.");
     return { sentTo: recipients[0], filename: TEMPORARY_EMAIL_FILENAME };

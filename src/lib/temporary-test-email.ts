@@ -1,5 +1,5 @@
-export const TEMPORARY_EMAIL_SUBJECT = "[TEST] DMR AP1 B2 Execution Daily Status Report For WW47.2";
-export const TEMPORARY_EMAIL_FILENAME = "TEST DMR AP1 B2 Execution Daily Status Report For WW47.2.html";
+export const TEMPORARY_EMAIL_SUBJECT = "[TEST] DMR AP2 VV A0 Execution Report Layout";
+export const TEMPORARY_EMAIL_FILENAME = "TEST DMR AP2 VV A0 Execution Report.html";
 export const TEMPORARY_TEST_MAILBOX = "krishna.kunal@intel.com";
 
 const spacer = (height: number) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td height="${height}" style="height:${height}px;font-size:1px;line-height:1px;mso-line-height-rule:exactly">&nbsp;</td></tr></table>`;
@@ -14,7 +14,7 @@ function table(headers: string[], rows: string[][], totalRow = false) {
   }).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
-export function renderTemporaryTestEmail(): string {
+function renderLegacyTemporaryTestEmail(): string {
   const html = renderTemporaryTestEmailMarkup();
   const masthead = /<tr><td style="border-top:4px solid #148477;[\s\S]*?<\/td><\/tr>/;
   const withoutMasthead = html.replace(masthead, "");

@@ -123,6 +123,65 @@ In production, one running Node server finalizes the previous day's report after
 12:05 AM IST. Archives are shared through the server's data directory. The development
 server does not run the daily report scheduler.
 
+### Standalone Daily Report Email
+
+The optional Windows Task Scheduler workflow generates the previous completed IST day's
+report using the existing report generator, then sends its HTML through SMTP. It runs
+independently of the app's in-process report and Graph mail schedulers; avoid scheduling
+duplicate deliveries. It generates a fresh report and does not save a new archive.
+
+Prerequisites: corporate network access to NGAi and the SMTP relay, configured NGAi
+authentication, Node with `--use-system-ca` support, installed npm dependencies including
+`tsx`, and Python 3.10 or later. The unauthenticated relay works only from corporate
+network segments allowed by the relay; the relay may also restrict sender addresses.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r mail\requirements.txt
+.\scripts\send-daily-report.bat --list-cycles
+```
+
+Set these values in `.env.local` or `.env` (both are gitignored); existing process
+environment variables take precedence, followed by `.env.local`, then `.env`:
+
+- `MAIL_FROM`: approved sender address; required to enable the CLI sender.
+- `MAIL_TO`: required recipient addresses, separated by commas or semicolons.
+- `MAIL_CC`: optional recipients, separated the same way.
+- `MAIL_REPORT_CYCLE`: required cycle ID printed by `--list-cycles`.
+- `MAIL_SUBJECT_PREFIX`: optional; defaults to `Daily Execution Report`.
+- `SMTP_HOST` and `SMTP_PORT`: default to `smtp.intel.com` and `25`.
+- `SMTP_USER` and `SMTP_PASSWORD`: optional; leave both blank for passwordless relay.
+  Authentication and STARTTLS are used only when both values are present.
+
+The CLI requires `MAIL_FROM` as an explicit sending opt-in. The reusable relay function
+also supports sender fallback to `SMTP_USER` or the first To recipient when called
+directly. Do not put real passwords in the template or commit local environment files.
+If the SMTP server accepts some recipients but rejects others, the command fails; check
+delivery before retrying to avoid duplicate messages to accepted recipients.
+
+To send a real report after configuring the above, run `scripts\send-daily-report.bat`
+from a permitted network segment. To send a specific completed IST day, pass, for example,
+`--date 2026-01-02`. Errors return a nonzero exit code; success logs `Report sent.`
+To test the SMTP logic without sending mail, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest mail.test_send_report
+```
+
+After confirming the intended time and time zone, configure weekdays in Windows Task
+Scheduler:
+
+1. Select **Create Task** and use a Windows account with access to the project, its
+  encrypted NGAi credentials and the corporate network.
+2. Under **Triggers**, create a weekly trigger for Monday through Friday at the agreed
+  time. Task Scheduler uses the machine's local time zone.
+3. Under **Actions**, select **Start a program** and choose the full path to
+  `scripts\send-daily-report.bat`; set **Start in** to the project root.
+4. Save the task and check its result for a nonzero exit code after execution.
+
+The report date is always the previous calendar day in IST, so Monday's task reports
+Sunday. Creating the task is a separate manual step; no task is installed by this project.
+
 ### Check Execution Time
 
 Enter an NGA suite name and submit to view execution totals by subsystem, configuration,

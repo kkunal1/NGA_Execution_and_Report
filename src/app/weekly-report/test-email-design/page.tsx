@@ -1,14 +1,24 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Send } from "lucide-react";
-import { renderTemporaryTestEmail, TEMPORARY_EMAIL_SUBJECT, TEMPORARY_TEST_MAILBOX } from "@/lib/temporary-test-email";
+import { TEMPORARY_EMAIL_SUBJECT, TEMPORARY_TEST_MAILBOX } from "@/lib/temporary-test-email";
 
 export default function TestEmailDesignPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [previewHtml, setPreviewHtml] = useState("");
+
+  useEffect(() => {
+    void fetch("/api/settings/mail/test-design-preview", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load the temporary report preview.");
+        setPreviewHtml(await response.text());
+      })
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load the temporary report preview."));
+  }, []);
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -36,7 +46,7 @@ export default function TestEmailDesignPage() {
     <main className="mx-auto max-w-7xl text-[var(--text)]">
       <div className="mb-5 flex items-center gap-2"><Send className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" /><h1 className="text-lg font-semibold">Test Email Design (Temporary)</h1></div>
       <form onSubmit={(event) => void send(event)} className="border-y border-[var(--border)] bg-[var(--surface)] p-4">
-        <p className="mb-3 text-sm text-[var(--text-muted)]">Dummy report only. The test email is sent to one recipient with no automatic CC.</p>
+        <p className="mb-3 text-sm text-[var(--text-muted)]">Temporary admin test: sends a detailed AP2 execution email body modeled on the attached reference report. The separate AP2 dummy HTML remains the attachment, and no regular project email layout is changed.</p>
         <div className="grid max-w-4xl gap-3 sm:grid-cols-3">
           <label className="text-xs font-semibold text-[var(--text-muted)]">Sender email<input type="email" autoComplete="email" value={TEMPORARY_TEST_MAILBOX} readOnly className="mt-1 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]" /></label>
           <label className="text-xs font-semibold text-[var(--text-muted)]">Test recipient<input type="email" autoComplete="email" value={TEMPORARY_TEST_MAILBOX} readOnly className="mt-1 h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]" /></label>
@@ -46,7 +56,7 @@ export default function TestEmailDesignPage() {
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
         {message && <p role="status" className="mt-3 text-sm text-emerald-600">{message}</p>}
       </form>
-      <iframe title="Dummy report email preview" sandbox="" srcDoc={renderTemporaryTestEmail()} className="mt-5 h-[78vh] min-h-[480px] w-full border border-[var(--border)] bg-white" />
+      <iframe title="AP2 dummy report email preview" sandbox="" srcDoc={previewHtml} className="mt-5 h-[78vh] min-h-[480px] w-full border border-[var(--border)] bg-white" />
     </main>
   );
 }

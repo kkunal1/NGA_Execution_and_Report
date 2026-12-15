@@ -377,27 +377,6 @@ export default function WeeklyReportBuilder() {
       element.style.setProperty("position", "static", "important");
       element.style.setProperty("top", "auto", "important");
     });
-    const summaryGrid = clone.querySelector<HTMLElement>("[data-copy-metrics]");
-    if (summaryGrid) {
-      const metricCards = Array.from(summaryGrid.children);
-      const table = document.createElement("table");
-      table.setAttribute("role", "presentation");
-      table.style.cssText = "width:100%;table-layout:fixed;border-collapse:collapse;";
-      table.style.backgroundColor = summaryGrid.style.backgroundColor;
-      table.style.borderTop = summaryGrid.style.borderTop;
-      table.style.borderBottom = summaryGrid.style.borderBottom;
-      const row = table.insertRow();
-      metricCards.forEach((card) => {
-        const cell = row.insertCell();
-        cell.style.cssText = `width:${100 / metricCards.length}%;padding:16px 12px;vertical-align:top;`;
-        cell.append(card);
-      });
-      summaryGrid.replaceWith(table);
-    }
-    clone.querySelectorAll<HTMLElement>("[data-copy-pair]").forEach((element) => {
-      const values = element.querySelectorAll(":scope > span");
-      if (values.length > 1) values[1].before(document.createTextNode("\u00a0"));
-    });
     clone.querySelectorAll<HTMLElement>("[data-copy-suite]").forEach((element) => {
       const values = element.querySelectorAll(":scope > span");
       if (values.length > 1) values[1].before(document.createTextNode(" "));
@@ -763,26 +742,17 @@ export default function WeeklyReportBuilder() {
 
         <section className="border-t border-[#d4e0eb] px-5 py-6 sm:px-7">
           <h3 className="mb-4 text-base font-bold text-[#204e76]">Execution Summary</h3>
-          <div data-copy-metrics className="grid grid-cols-2 gap-x-3 gap-y-4 border-y border-[#c4d6e5] bg-[#eef4fa] px-3 py-4 sm:grid-cols-3 xl:grid-cols-5">
-            {[
-              ["Execution Attempted", attempted.toLocaleString(), percentage(attempted, report.planned), "text-[#204e76]", "border-[#204e76]"],
-              ["Test Passed", report.latestPassed.toLocaleString(), percentage(report.latestPassed, report.planned), "text-[#087a50]", "border-[#087a50]"],
-              ["Test Failed", report.latestFailed.toLocaleString(), percentage(report.latestFailed, report.planned), "text-[#bb3846]", "border-[#bb3846]"],
-              ["Test Blocked", report.blockedLines.toLocaleString(), percentage(report.blockedLines, report.planned), "text-[#aa5420]", "border-[#aa5420]"],
-              ["Not Run", report.latestNotRun.toLocaleString(), percentage(report.latestNotRun, report.planned), "text-[#9a6313]", "border-[#c1852c]"],
-            ].map(([label, count, percent, color, border]) => (
-              <div key={label} className={`border-l-[3px] pl-3 ${border}`}>
-                <p className="text-xs font-medium text-[#4e6c84]">
-                  {label}
-                  {label === "Execution Attempted" && <> <span className="ml-1 text-[11px] font-normal text-[#60788e]">(pass + fail + rerun created)</span></>}
-                </p>
-                <p data-copy-pair className={`mt-1 flex flex-wrap items-baseline gap-x-2 font-bold tabular-nums ${color}`}>
-                  <span className="text-xl">{count}</span>
-                  <span className="text-sm font-semibold">{percent}</span>
-                </p>
-                {label === "Not Run" && <p className="mt-1 text-[11px] font-medium text-[#60788e]">Yet to attempt: {yetToAttempt.toLocaleString()} ({reportPercentage(yetToAttempt, report.planned)})</p>}
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <thead className="bg-[#204e76] text-white"><tr>{["Execution Attempted", "Passed", "Failed", "Blocked", "Not Run"].map((label) => <th key={label} scope="col" className="border border-[#b8cadb] px-3 py-3">{label}</th>)}</tr></thead>
+              <tbody><tr className="font-bold tabular-nums">
+                <td className="border border-[#cbd7e2] bg-white px-3 py-3 text-[#253646]">{attempted.toLocaleString()} / {report.planned.toLocaleString()} ({percentage(attempted, report.planned)})</td>
+                <td className="border border-[#cbd7e2] bg-[#edf8f1] px-3 py-3 text-[#087a50]">{report.latestPassed.toLocaleString()} ({percentage(report.latestPassed, report.planned)})</td>
+                <td className="border border-[#cbd7e2] bg-[#fff0f1] px-3 py-3 text-[#bb3846]">{report.latestFailed.toLocaleString()} ({percentage(report.latestFailed, report.planned)})</td>
+                <td className="border border-[#cbd7e2] bg-[#fff7e8] px-3 py-3 text-[#aa5420]">{report.blockedLines.toLocaleString()} ({percentage(report.blockedLines, report.planned)})</td>
+                <td className="border border-[#cbd7e2] bg-[#f4f6f7] px-3 py-3 text-[#536d7d]">{report.latestNotRun.toLocaleString()} ({percentage(report.latestNotRun, report.planned)})<div className="mt-1 text-[11px] font-medium text-[#60788e]">Yet to attempt: {yetToAttempt.toLocaleString()} ({reportPercentage(yetToAttempt, report.planned)})</div></td>
+              </tr></tbody>
+            </table>
           </div>
           <p className="mt-2 text-xs text-[#60788e]">Execution Attempted includes {report.latestRerunPendingRunning} PendingRunning/PendingGatekeepers reruns (index &gt; 0); those tests also appear in the current Not run count.</p>
           <div className="mt-5 rounded-md border border-[#d4e0eb] bg-[#f7f9fc] px-4 py-3 text-sm leading-relaxed text-[#253646] [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: renderExecutionSummaryHtml(report.executionSummaryText?.trim() || DEFAULT_EXECUTION_SUMMARY_TEXT, executionSummaryValues(report)) }} />

@@ -1308,12 +1308,12 @@ const emailWithMetricCards = renderWeeklyReportEmailHtml({
   latestNotRun: 147,
   latestYetToAttempt: 6,
 });
-assert.equal(emailWithMetricCards.match(/<td width="20%"/g)?.length, 5, "email summary uses five equal-width metric cards");
+assert.match(emailWithMetricCards, /<th scope="col"[^>]*>Execution Attempted<\/th>/, "email summary uses table headers");
 assert.ok(emailWithMetricCards.includes("Execution Attempted"));
-assert.ok(emailWithMetricCards.includes("1,091 <span style=\"font-size:12px;font-weight:600\">85.9%</span>"));
-assert.ok(emailWithMetricCards.includes("868 <span style=\"font-size:12px;font-weight:600\">68.3%</span>"));
+assert.ok(emailWithMetricCards.includes("1,091 / 1,270 (85.9%)"));
+assert.ok(emailWithMetricCards.includes("868 (68.3%)"));
 assert.ok(emailWithMetricCards.includes("Yet to attempt: 6 (0.5%)"));
-assert.match(emailWithMetricCards, />Not Run<\/div><div[^>]*>147 <span[^>]*>11\.6%<\/span><\/div><div[^>]*>Yet to attempt: 6 \(0\.5%\)<\/div>/, "Not Run keeps its label above the count and Yet to attempt on a separate line below it");
+assert.match(emailWithMetricCards, />147 \(11\.6%\)<div[^>]*>Yet to attempt: 6 \(0\.5%\)<\/div><\/td>/, "attachment retains Yet to attempt under Not Run");
 const emailBodyWithoutYetToAttempt = renderWeeklyReportEmailHtml({
   ...weeklyReport,
   planned: 1270,
@@ -1321,7 +1321,7 @@ const emailBodyWithoutYetToAttempt = renderWeeklyReportEmailHtml({
   latestYetToAttempt: 6,
 }, { showYetToAttempt: false });
 assert.doesNotMatch(emailBodyWithoutYetToAttempt, /yet to attempt/i, "email body omits Yet to attempt while the default attachment retains it");
-assert.match(emailBodyWithoutYetToAttempt, />Not Run<\/div><div[^>]*>147 <span[^>]*>11\.6%<\/span><\/div><\/div><\/td>/, "email body retains the Not Run count without an extra detail row");
+assert.match(emailBodyWithoutYetToAttempt, />147 \(11\.6%\)<\/td>/, "email body retains the Not Run count without an extra detail row");
 assert.equal(weeklyReportEmailSubject({ ...weeklyReport, from: "2026-10-23T18:30:00.000Z" }), "DMR AP1 B2 Execution Daily Status Report For WW43.6");
 assert.equal(weeklyReportEmailSubject({ ...weeklyReport, from: "2026-10-24T18:30:00.000Z" }), "DMR AP1 B2 Execution Daily Status Report For WW43.7");
 assert.equal(weeklyReportEmailSubject({ ...weeklyReport, from: "2026-10-25T18:30:00.000Z" }), "DMR AP1 B2 Execution Daily Status Report For WW44.1");

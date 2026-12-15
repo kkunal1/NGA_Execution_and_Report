@@ -50,12 +50,12 @@ function formatPercent(value: number, total: number) {
   return total ? (((value / total) * 100).toFixed(1) + "%") : "0.0%";
 }
 
-function reportTable(headers: string[], rows: (string | number)[][], options?: { numericColumns?: number[]; totalRow?: boolean }) {
+function reportTable(headers: string[], rows: (string | number)[][], options?: { numericColumns?: number[]; totalRow?: boolean; passedColumn?: number }) {
   const numericColumns = new Set(options?.numericColumns ?? []);
   const totalRow = options?.totalRow ? rows.length - 1 : -1;
-  const parts: string[] = ['<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #aebfd0;font-size:10px;font-family:Arial,sans-serif;margin:8px 0 14px"><thead><tr>'];
+  const parts: string[] = ['<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #aebfd0;font-size:11px;font-family:Arial,sans-serif;margin:6px 0 10px"><thead><tr>'];
   for (const header of headers) {
-    parts.push('<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff;font-size:10px">' + escapeHtml(header) + "</th>");
+    parts.push('<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">' + escapeHtml(header) + "</th>");
   }
   parts.push("</tr></thead><tbody>");
   rows.forEach((row, rowIndex) => {
@@ -65,7 +65,9 @@ function reportTable(headers: string[], rows: (string | number)[][], options?: {
       const background = highlight ? "#fff1bd" : rowIndex % 2 ? "#edf3f9" : "#fff";
       const alignment = numericColumns.has(columnIndex) ? "right" : "left";
       const emphasis = highlight ? "font-weight:bold;" : "";
-      parts.push('<td bgcolor="' + background + '" style="border:1px solid #cbd7e2;padding:' + (highlight ? "7px" : "5px") + ' 7px;text-align:' + alignment + ';color:' + (highlight ? "#594416" : "#263d43") + ";" + emphasis + '">' + escapeHtml(value) + "</td>");
+      const passedColor = options?.passedColumn === columnIndex && !highlight ? "#147d59;" : "";
+      const cellColor = passedColor || (highlight ? "#594416" : "#263d43") + ";";
+      parts.push('<td bgcolor="' + background + '" style="border:1px solid #cbd7e2;padding:' + (highlight ? "4px" : "3px") + ' 6px;text-align:' + alignment + ';color:' + cellColor + 'font-size:11px;line-height:1.25;' + emphasis + '">' + escapeHtml(value) + "</td>");
     });
     parts.push("</tr>");
   });
@@ -209,12 +211,12 @@ export function renderTemporaryTestEmailBodyServer(cycleId = AP2_TAB_ID): string
   const configRows = [...configMap.entries()].map(([name, value]) => ({ name, ...value })).sort((left, right) => right.total - left.total);
 
   const byDomainTable = reportTable(
-    ["Validation Group", "Total", "Passed", "Failed", "Blocked", "In Progress", "Not Run"],
+    ["Validation Group", "Total", "Passed", "Passed %", "Failed", "Blocked", "Not Run"],
     [
-      ...domainRows.map((item) => [item.name, item.total, item.passed, item.failed, item.blocked, item.inProgress, item.notRun]),
-      ["Grand Total", total, passed, failed, blocked, inProgress, notRun],
+      ...domainRows.map((item) => [item.name, item.total, item.passed, formatPercent(item.passed, item.total), item.failed, item.blocked, item.notRun + item.inProgress]),
+      ["Grand Total", total, passed, formatPercent(passed, total), failed, blocked, notRun + inProgress],
     ],
-    { numericColumns: [1, 2, 3, 4, 5, 6], totalRow: true },
+    { numericColumns: [1, 2, 3, 4, 5, 6], totalRow: true, passedColumn: 2 },
   );
 
   const configTable = reportTable(
@@ -239,19 +241,29 @@ export function renderTemporaryTestEmailBodyServer(cycleId = AP2_TAB_ID): string
   const priorityFailures = domainRows.filter((item) => item.failed > 0).sort((left, right) => right.failed - left.failed).slice(0, 8);
   const priorityRows = priorityFailures.map((item) => [item.name, item.failed, item.passed]);
   priorityRows.push(["Grand Total", failed, passed]);
-  const priorityTable = reportTable(["Validation Group", "Failed", "Passed"], priorityRows, { numericColumns: [1, 2], totalRow: true });
-  const executionSummaryTable = '<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #aebfd0;font-size:10px;font-family:Arial,sans-serif;margin:8px 0 14px"><thead><tr>'
-    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Execution Attempted</th>'
-    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Passed</th>'
-    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Failed</th>'
-    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Blocked</th>'
-    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:6px 7px;text-align:left;color:#fff">Not Run</th>'
+  const priorityTable = '<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:520px;max-width:520px;border-collapse:collapse;border:1px solid #aebfd0;font-size:11px;font-family:Arial,sans-serif;margin:6px 0 10px"><thead><tr>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px">Validation Group</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:right;color:#fff;font-size:11px">Failed</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:right;color:#fff;font-size:11px">Passed</th>'
+    + '</tr></thead><tbody>'
+    + priorityRows.map((row, rowIndex) => '<tr>'
+      + '<td bgcolor="' + (rowIndex === priorityRows.length - 1 ? '#fff1bd' : rowIndex % 2 ? '#edf3f9' : '#fff') + '" style="border:1px solid #cbd7e2;padding:3px 6px;color:' + (rowIndex === priorityRows.length - 1 ? '#594416' : '#263d43') + ';font-size:11px;' + (rowIndex === priorityRows.length - 1 ? 'font-weight:bold;' : '') + '">' + escapeHtml(row[0]) + '</td>'
+      + '<td bgcolor="' + (rowIndex === priorityRows.length - 1 ? '#fff1bd' : rowIndex % 2 ? '#edf3f9' : '#fff') + '" style="border:1px solid #cbd7e2;padding:3px 6px;text-align:right;color:' + (rowIndex === priorityRows.length - 1 ? '#594416' : '#c62828') + ';font-size:11px;' + (rowIndex === priorityRows.length - 1 ? 'font-weight:bold;' : '') + '">' + escapeHtml(row[1]) + '</td>'
+      + '<td bgcolor="' + (rowIndex === priorityRows.length - 1 ? '#fff1bd' : rowIndex % 2 ? '#edf3f9' : '#fff') + '" style="border:1px solid #cbd7e2;padding:3px 6px;text-align:right;color:' + (rowIndex === priorityRows.length - 1 ? '#594416' : '#147d59') + ';font-size:11px;' + (rowIndex === priorityRows.length - 1 ? 'font-weight:bold;' : '') + '">' + escapeHtml(row[2]) + '</td>'
+      + '</tr>').join("")
+    + '</tbody></table>';
+  const executionSummaryTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #aebfd0;font-size:11px;font-family:Arial,sans-serif;margin:6px 0 10px"><thead><tr>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">Execution Attempted</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">Passed</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">Failed</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">Blocked</th>'
+    + '<th bgcolor="#204e76" style="border:1px solid #aebfd0;padding:4px 6px;text-align:left;color:#fff;font-size:11px;line-height:1.25">Not Run</th>'
     + '</tr></thead><tbody><tr>'
-    + '<td bgcolor="#fff" style="border:1px solid #cbd7e2;padding:7px;color:#263d43;font-weight:bold">' + attempted + ' / ' + total + ' (' + formatPercent(attempted, total) + ')</td>'
-    + '<td bgcolor="#edf8f1" style="border:1px solid #cbd7e2;padding:7px;color:#147d59;font-weight:bold">' + passed + ' (' + formatPercent(passed, total) + ')</td>'
-    + '<td bgcolor="#fff0f1" style="border:1px solid #cbd7e2;padding:7px;color:#c62828;font-weight:bold">' + failed + ' (' + formatPercent(failed, total) + ')</td>'
-    + '<td bgcolor="#fff7e8" style="border:1px solid #cbd7e2;padding:7px;color:#a75c13;font-weight:bold">' + blocked + ' (' + formatPercent(blocked, total) + ')</td>'
-    + '<td bgcolor="#f4f6f7" style="border:1px solid #cbd7e2;padding:7px;color:#536d7d;font-weight:bold">' + notRun + ' (' + formatPercent(notRun, total) + ')</td>'
+    + '<td bgcolor="#fff" style="border:1px solid #cbd7e2;padding:3px 6px;color:#263d43;font-size:11px;line-height:1.25;font-weight:bold">' + attempted + ' / ' + total + ' (' + formatPercent(attempted, total) + ')</td>'
+    + '<td bgcolor="#edf8f1" style="border:1px solid #cbd7e2;padding:3px 6px;color:#147d59;font-size:11px;line-height:1.25;font-weight:bold">' + passed + ' (' + formatPercent(passed, total) + ')</td>'
+    + '<td bgcolor="#fff0f1" style="border:1px solid #cbd7e2;padding:3px 6px;color:#c62828;font-size:11px;line-height:1.25;font-weight:bold">' + failed + ' (' + formatPercent(failed, total) + ')</td>'
+    + '<td bgcolor="#fff7e8" style="border:1px solid #cbd7e2;padding:3px 6px;color:#a75c13;font-size:11px;line-height:1.25;font-weight:bold">' + blocked + ' (' + formatPercent(blocked, total) + ')</td>'
+    + '<td bgcolor="#f4f6f7" style="border:1px solid #cbd7e2;padding:3px 6px;color:#536d7d;font-size:11px;line-height:1.25;font-weight:bold">' + notRun + ' (' + formatPercent(notRun, total) + ')</td>'
     + '</tr></tbody></table>';
 
   const abortedRows = rows.filter((row) => typeof row.state === "string" && row.state.toLowerCase() === "aborted");
@@ -274,7 +286,7 @@ export function renderTemporaryTestEmailBodyServer(cycleId = AP2_TAB_ID): string
   parts.push("<ul style=\"margin:8px 0 14px;padding-left:18px\"><li>" + domainRows.length + " validation groups are represented in the saved snapshot.</li><li>" + reruns + " latest test lines have rerun index greater than zero.</li><li>" + failed + " test lines failed and " + blocked + " test lines are blocked.</li></ul>");
   const dashboardPath = cycleId === "b0" ? "/execution/b0" : cycleId === "b2" ? "/execution/b2" : "/execution/custom/" + cycleId;
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Reference Links</h2><p>' + escapeHtml(cycleName) + ': <a href="http://127.0.0.1:3000' + dashboardPath + '" style="color:#0563c1">Open execution dashboard</a></p>');
-  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Reruns in Report Time Window</h2><p>Counts below reflect rerun entries available in the latest saved AP2 snapshot.</p><h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Reruns by Domain</h3>' + byDomainTable + '<h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Reruns by Config</h3>' + configTable);
+  parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Overall Validation Domain-wise Execution Status - All subsystems</h2><p>Counts below reflect the latest saved execution snapshot for the selected cycle.</p><h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Domain-wise Status</h3>' + byDomainTable + '<h3 style="margin:10px 0 4px;color:#204e76;font-size:13px">Reruns by Config</h3>' + configTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Overall Stage-wise / Validation Group-wise Failure Breakdown - All configs</h2>' + byDomainTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">Issues Observed in ' + escapeHtml(cycleName) + ' Runs</h2>' + abortTable);
   parts.push('<h2 style="margin:18px 0 7px;color:#204e76;font-size:16px;border-bottom:1px solid #d7e3ee;padding-bottom:5px">P1 Test Lines Executed in the Last 12 hrs - All configs</h2><p>P1-tagged test status from the latest saved AP2 P1 snapshot.</p>' + p1Table);

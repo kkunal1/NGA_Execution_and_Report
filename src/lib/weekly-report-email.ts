@@ -225,13 +225,13 @@ export function renderWeeklyReportEmailHtml(report: WeeklyReport, options: { sho
     ? `${(count / report.planned * 100).toFixed(1).replace(/\.0$/, "")}%`
     : "0%";
   const executionMetrics = [
-    { label: "Execution Attempted", count: attempted, color: "#204e76", border: "#204e76", detail: "(pass + fail + rerun created)" },
-    { label: "Test Passed", count: report.latestPassed, color: "#087a50", border: "#087a50" },
-    { label: "Test Failed", count: report.latestFailed, color: "#bb3846", border: "#bb3846" },
-    { label: "Test Blocked", count: report.blockedLines, color: "#aa5420", border: "#aa5420" },
-    { label: "Not Run", count: report.latestNotRun, color: "#9a6313", border: "#c1852c", belowCount: options.showYetToAttempt === false ? "" : `Yet to attempt: ${yetToAttempt.toLocaleString("en-US")} (${percentage(yetToAttempt)})` },
+    { label: "Execution Attempted", count: attempted, color: "#253646", background: "#ffffff" },
+    { label: "Passed", count: report.latestPassed, color: "#087a50", background: "#edf8f1" },
+    { label: "Failed", count: report.latestFailed, color: "#bb3846", background: "#fff0f1" },
+    { label: "Blocked", count: report.blockedLines, color: "#aa5420", background: "#fff7e8" },
+    { label: "Not Run", count: report.latestNotRun, color: "#536d7d", background: "#f4f6f7", belowCount: options.showYetToAttempt === false ? "" : `Yet to attempt: ${yetToAttempt.toLocaleString("en-US")} (${percentage(yetToAttempt)})` },
   ];
-  const executionMetricsTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:10px 0 20px;border-collapse:collapse;background:#eef4fa;border-top:1px solid #c4d6e5;border-bottom:1px solid #c4d6e5"><tbody><tr>${executionMetrics.map((metric) => `<td width="20%" style="width:20%;padding:14px 10px;vertical-align:top;background:#eef4fa"><div style="border-left:3px solid ${metric.border};padding-left:10px"><div style="color:#4e6c84;font-size:12px;font-weight:500">${metric.label}${metric.detail ? ` <span style="color:#60788e;font-size:10px;font-weight:400">${metric.detail}</span>` : ""}</div><div style="margin-top:4px;color:${metric.color};font-size:19px;font-weight:700">${metric.count.toLocaleString("en-US")} <span style="font-size:12px;font-weight:600">${percentage(metric.count)}</span></div>${metric.belowCount ? `<div style="margin-top:4px;color:#60788e;font-size:11px;line-height:1.4">${metric.belowCount}</div>` : ""}</div></td>`).join("")}</tr></tbody></table>`;
+  const executionMetricsTable = `<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:10px 0 20px;border-collapse:collapse;font-size:12px"><thead><tr>${executionMetrics.map((metric) => `<th scope="col" bgcolor="#204e76" style="border:1px solid #b8cadb;padding:10px;text-align:left;background:#204e76;color:#fff;font-weight:700">${metric.label}</th>`).join("")}</tr></thead><tbody><tr>${executionMetrics.map((metric, index) => `<td bgcolor="${metric.background}" style="border:1px solid #cbd7e2;padding:10px;vertical-align:top;background:${metric.background};color:${metric.color};font-weight:700">${metric.count.toLocaleString("en-US")}${index === 0 ? ` / ${report.planned.toLocaleString("en-US")}` : ""} (${percentage(metric.count)})${metric.belowCount ? `<div style="margin-top:4px;color:#60788e;font-size:11px;font-weight:400;line-height:1.4">${metric.belowCount}</div>` : ""}</td>`).join("")}</tr></tbody></table>`;
   const executionSummaryText = report.executionSummaryText?.trim() || DEFAULT_EXECUTION_SUMMARY_TEXT;
   const executionSummaryNotes = `<div style="margin:12px 0 20px;padding:12px 16px;border:1px solid #d7e3ee;border-radius:6px;color:#253646;font-size:13px;line-height:1.6">${renderExecutionSummaryHtml(executionSummaryText, executionSummaryValues(report), { spaceAfterBullet: true, emailStyles: true })}</div>`;
   const p1Snapshot = report.p1Snapshot;

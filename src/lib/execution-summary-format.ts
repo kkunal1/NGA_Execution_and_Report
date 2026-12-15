@@ -176,6 +176,17 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
     paragraph = [];
   };
   const flushBullets = () => {
+    if (options.emailStyles && bullets.length) {
+      const renderRows = (items: Bullet[], depth: number): string => items.map((item) => {
+        const markerWidth = 18 + depth * 18;
+        const marker = depth ? "&#9675;" : "&#8226;";
+        return `<tr><td width="${markerWidth}" align="right" valign="top" style="width:${markerWidth}px;padding:0 6px 0 0;vertical-align:top;line-height:1.4">${marker}</td><td valign="top" style="padding:0;vertical-align:top;line-height:1.4">${renderInline(item.text, values, options.semanticColors !== false)}</td></tr>${renderRows(item.children, depth + 1)}`;
+      }).join("");
+      blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0"><tbody>${renderRows(bullets, 0)}</tbody></table>`);
+      bullets = [];
+      bulletPath = [];
+      return;
+    }
     const renderList = (items: Bullet[], depth: number): string => {
       const style = options.emailStyles
         ? ` style="margin:0;padding-left:20px;mso-margin-top-alt:0;mso-margin-bottom-alt:0;${depth ? "list-style-type:circle;" : ""}"`
@@ -187,7 +198,8 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
     bulletPath = [];
   };
 
-  for (const line of value.split(/\r?\n/)) {
+  const lines = value.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
     const bullet = /^([ \t]*)[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
       flushParagraph();
@@ -201,8 +213,12 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
     } else if (!line.trim()) {
       flushParagraph();
       flushBullets();
+      const previousLine = lines.slice(0, index).reverse().find((item) => item.trim());
+      const nextLine = lines.slice(index + 1).find((item) => item.trim());
+      const headingToList = options.emailStyles && previousLine && !/^\s*[-*+]\s+/.test(previousLine) && nextLine && /^\s*[-*+]\s+/.test(nextLine);
+      if (headingToList && index > 0 && !lines[index - 1].trim()) continue;
       blocks.push(options.emailStyles
-        ? '<p data-summary-blank="true" style="margin:0;font-size:13px;line-height:20px;mso-line-height-rule:exactly;mso-margin-top-alt:0;mso-margin-bottom-alt:0">&nbsp;</p>'
+        ? `<p data-summary-blank="true" style="margin:0;font-size:1px;line-height:${headingToList ? 6 : 20}px;mso-line-height-rule:exactly;mso-margin-top-alt:0;mso-margin-bottom-alt:0">&nbsp;</p>`
         : '<p data-summary-blank="true" style="min-height:1em;margin:0"><br></p>');
     } else {
       flushBullets();

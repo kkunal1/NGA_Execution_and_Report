@@ -180,7 +180,7 @@ export function renderExecutionSummaryHtml(value: string, values: Record<string,
       const renderRows = (items: Bullet[], depth: number): string => items.map((item) => {
         const markerWidth = 18 + depth * 18;
         const marker = depth ? "&#9675;" : "&#8226;";
-        return `<tr><td width="${markerWidth}" align="right" valign="top" style="width:${markerWidth}px;padding:0 6px 0 0;vertical-align:top;line-height:1.4">${marker}</td><td valign="top" style="padding:0;vertical-align:top;line-height:1.4">${renderInline(item.text, values, options.semanticColors !== false)}</td></tr>${renderRows(item.children, depth + 1)}`;
+        return `<tr><td style="padding:0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0"><tr><td width="${markerWidth}" align="right" valign="top" style="width:${markerWidth}px;padding:0 6px 0 0;vertical-align:top;line-height:1.4">${marker}</td><td valign="top" style="padding:0;vertical-align:top;line-height:1.4">${renderInline(item.text, values, options.semanticColors !== false)}</td></tr></table></td></tr>${renderRows(item.children, depth + 1)}`;
       }).join("");
       blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0"><tbody>${renderRows(bullets, 0)}</tbody></table>`);
       bullets = [];

@@ -559,6 +559,7 @@ const emailHeadingList = renderExecutionSummaryHtml("**TapeIn**\n\n\n- Parent\n 
 assert.equal((emailHeadingList.match(/data-summary-blank="true"/g) ?? []).length, 1, "heading-to-list blank lines collapse to one spacer");
 assert.match(emailHeadingList, /<strong>TapeIn<\/strong><\/p><p data-summary-blank="true"[^>]*line-height:6px[^>]*>&nbsp;<\/p><table/, "heading-to-list spacer is compact");
 assert.match(emailHeadingList, /width="18"[^>]*>&#8226;<\/td>.*?Parent.*?width="36"[^>]*>&#9675;<\/td>.*?Child.*?width="54"[^>]*>&#9675;<\/td>.*?Grandchild/, "nested email bullets retain their levels and text");
+assert.equal((emailHeadingList.match(/<td style="padding:0"><table role="presentation"/g) ?? []).length, 3, "each bullet uses an independent table so Outlook preserves its indentation");
 assert.equal((renderExecutionSummaryHtml("First\n\n\nSecond", {}, { emailStyles: true }).match(/data-summary-blank="true"/g) ?? []).length, 2, "multiple blank lines remain distinct in email");
 assert.match(renderExecutionSummaryHtml("- Bullet", {}, { spaceAfterBullet: true }), /<li>&nbsp;Bullet<\/li>/, "email bullets include spacing after the marker");
 assert.match(renderExecutionSummaryHtml("<img src=x onerror=alert(1)>"), /&lt;img src=x onerror=alert\(1\)&gt;/, "summary formatter escapes HTML input");
